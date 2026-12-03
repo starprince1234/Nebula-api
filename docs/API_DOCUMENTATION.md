@@ -540,7 +540,7 @@ Anthropic-compatible 示例：
 
 导师使用 `GET /api/v1/mentor/projects/{project_id}/usage` 查看项目额度分配、成员 Key 进度与实际开销；`GET /api/v1/mentor/call-logs` 和 `GET /api/v1/mentor/input-monitor` 使用游标分页与项目范围授权。完整输入仅在详情读取时返回并写访问审计。
 
-导师可通过 `PATCH /api/v1/mentor/api-keys/{api_key_id}/monthly-credit-quota` 调整负责项目内 Key 的月额度，请求包含 `monthly_credits` 与必填 `reason`。
+导师可通过 `PATCH /api/v1/mentor/api-keys/{api_key_id}/monthly-credit-quota` 调整负责项目内 Key 的月额度，请求包含 `monthly_credits` 与必填 `quota_change_reason`。
 
 老师使用 `GET /api/v1/teacher/project-spend` 查看按模型聚合的项目花费和 0 倍率模型调用次数。额度拒绝返回 429 以及 `api_key_quota_exceeded` 或 `project_quota_exceeded`。
 

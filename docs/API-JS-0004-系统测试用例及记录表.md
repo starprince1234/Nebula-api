@@ -1,0 +1,216 @@
+# API-JS-0004：API 管理与调用审计系统（Nebula）系统测试用例及记录表
+
+## 文档信息
+
+| 属性 | 内容 |
+| --- | --- |
+| 文档编号 | `API-JS-0004` |
+| 文档名称 | API 管理与调用审计系统（Nebula）系统测试用例及记录表 |
+| 课题组署名 | 计算机学院2024级《问题求解实战》课程 API系统开发小组（金智超、尹凯臣） |
+| 指导老师 | 刘宇 |
+| 编制日期 | 2026年12月 |
+| 被测版本 | `v0.8.5`（Git commit `f182e08`，GitHub Actions `47117539140`，Vercel `8257559798`） |
+| 测试环境 | 公网前端 `https://www.lwm78.top`、公网后端 `https://api.lwm78.top`、PostgreSQL 17、Redis 8、Playwright（Chromium / Node / Python） |
+| 安全与脱敏声明 | 文档及记录表不记录任何密码、JWT、refresh token、数据库 DSN、加密主密钥、完整 `neb_sk_` 明文或真实上游密钥；测试密钥统一使用 `neb_sk_iRt6M***`、`neb_sk_Scc***` 与 `sk-***（测试期脱敏）` 表示。 |
+
+## 修订记录
+
+| 版本 | 修订日期 | 修订人 | 修订说明 |
+| --- | --- | --- | --- |
+| `v1.0` | 2026-12-03 | API系统开发小组（金智超、尹凯臣） | 基于 Nebula `v0.8.5`（`f182e08`）公网全链路 E2E 实测与 100 并发性能压测结果，编制双向需求追溯矩阵、八大模块系统测试用例及量化验收记录。 |
+
+---
+
+## 1. 测试概述与环境基线
+
+本次系统测试围绕《API 管理与调用审计系统（Nebula）》首期交付范围展开，覆盖三类角色（`teacher` / `mentor` / `student`）、组织/项目/白名单、供应商归一化与一键 Probe、API Key 申请/双级审批/一次性领取/撤销、标准模型网关 `/v1/responses` 非流式与 SSE 流式代理、月度 credit 计费与超额拦截、调用日志与输入监控全文访问审计、以及首屏加载与 100 并发性能基线。
+
+所有用例均在公网生产部署环境（前端 Vercel `https://www.lwm78.top`，后端 Cloudflare Tunnel `https://api.lwm78.top`，节点基线 RTT 约 `442–452 ms`）执行并留存 `request_id` 与实测耗时；测试过程中产生的临时 API Key（`neb_sk_iRt6M***`、`neb_sk_Scc***` 等）均已在验收完成后撤销清理。
+
+---
+
+## 2. 双向需求追溯矩阵（API-USR <-> API-SRS <-> CSCI <-> API_TEST）
+
+### 2.1 正向追溯（用户需求 -> 系统需求 -> 概要/详细设计 -> 系统测试用例）
+
+| 用户需求 ID | 用户需求摘要 | 系统需求 ID | 概要/详细设计项 | 系统测试用例 ID | 验收状态 |
+| --- | --- | --- | --- | --- | --- |
+| `API-USR-0001` | 环境启动、公网部署与严格健康就绪检查 | `API-SRS-1.1.0` | `CSCI-1`, `OPS-01` | `API_TEST1.1`, `API_TEST1.2`, `API_TEST1.3` | 通过 |
+| `API-USR-0002` | 用户账号登录、错误提示、令牌刷新与登出 | `API-SRS-1.2.0` | `CSCI-1`, `FR-01` | `API_TEST2.1`, `API_TEST2.5` | 通过 |
+| `API-USR-0003` | 学生注册校验、老师邀请激活与密码找回 | `API-SRS-1.3.0` | `CSCI-1`, `FR-01` | `API_TEST2.2`, `API_TEST2.3`, `API_TEST2.4`, `API_TEST8.6` | 通过 |
+| `API-USR-0004` | 基于角色的访问控制（RBAC）与未认证/越权隔离 | `API-SRS-1.4.0` | `CSCI-1`, `FR-01` | `API_TEST2.6`, `API_TEST2.7` | 通过 |
+| `API-USR-0005` | 组织创建、状态管理与成员范围查询 | `API-SRS-2.1.0` | `CSCI-2`, `FR-02` | `API_TEST3.1`, `API_TEST3.2` | 通过 |
+| `API-USR-0006` | 项目创建、月度 credit 总额度与模型白名单配置 | `API-SRS-2.2.0` | `CSCI-2`, `FR-02` | `API_TEST3.1`, `API_TEST3.2`, `API_TEST3.4` | 通过 |
+| `API-USR-0007` | 导师候选人查询、项目指派与入驻项目审批 | `API-SRS-2.3.0` | `CSCI-2`, `FR-02` | `API_TEST3.1`, `API_TEST3.2` | 通过 |
+| `API-USR-0008` | 平台模型目录管理、倍率设置与变更原因审计 | `API-SRS-2.4.0` | `CSCI-2`, `FR-03` | `API_TEST4.1`, `API_TEST4.3` | 通过 |
+| `API-USR-0009` | 上游供应商配置、全路径 URL 归一化与一键 Probe | `API-SRS-2.5.0` | `CSCI-2`, `FR-03` | `API_TEST4.1`, `API_TEST4.2` | 通过 |
+| `API-USR-0010` | 模型-供应商绑定与学生模型广场就绪状态展示 | `API-SRS-2.6.0` | `CSCI-2`, `FR-03` | `API_TEST3.3`, `API_TEST4.1` | 通过 |
+| `API-USR-0011` | 学生 API Key 申请、无导师防误选与超额拦截 | `API-SRS-3.1.0` | `CSCI-2`, `FR-04` | `API_TEST3.4`, `API_TEST5.1`, `API_TEST5.2` | 通过 |
+| `API-USR-0012` | 导师初审与老师终审双级审批及必填驳回原因 | `API-SRS-3.2.0` | `CSCI-2`, `FR-04` | `API_TEST5.1`, `API_TEST5.2` | 通过 |
+| `API-USR-0013` | API Key 一次性明文领取、防重复领取与即时撤销 | `API-SRS-3.3.0` | `CSCI-2`, `FR-04` | `API_TEST5.2`, `API_TEST5.3`, `API_TEST5.4` | 通过 |
+| `API-USR-0014` | 模型网关 Key 鉴权与项目模型白名单校验 | `API-SRS-4.1.0` | `CSCI-3`, `FR-05` | `API_TEST6.1`, `API_TEST6.3`, `API_TEST6.5` | 通过 |
+| `API-USR-0015` | 标准 `/v1/responses` 非流式与 SSE 流式协议代理 | `API-SRS-4.2.0` | `CSCI-3`, `FR-05` | `API_TEST6.1`, `API_TEST6.2`, `API_TEST8.5` | 通过 |
+| `API-USR-0016` | 按模型倍率计费、导师动态调额与超额 `429` 拦截 | `API-SRS-4.3.0` | `CSCI-3`, `FR-06` | `API_TEST6.4`, `API_TEST7.1` | 通过 |
+| `API-USR-0017` | 调用日志记录与三类角色多维用量/花费看板 | `API-SRS-5.1.0` | `CSCI-4`, `FR-07` | `API_TEST7.1`, `API_TEST7.2`, `API_TEST7.4` | 通过 |
+| `API-USR-0018` | （`API-JS-0001` 保留编号，未分配具体需求） | `—` | `—` | `—` | 保留（未分配） |
+| `API-USR-0019` | 导师输入监控脱敏预览与详情全文访问审计 | `API-SRS-5.2.0` | `CSCI-4`, `FR-08` | `API_TEST7.3`, `API_TEST7.4` | 通过 |
+| `API-USR-0020` | 实时状态事件 SSE 推送与前端 SPA 路由回退 | `API-SRS-5.3.0` | `CSCI-4`, `FR-09`, `OPS-02` | `API_TEST1.3`, `API_TEST1.4` | 通过 |
+| `API-USR-0021` | （`API-JS-0001` 保留编号，未分配具体需求） | `—` | `—` | `—` | 保留（未分配） |
+| `API-USR-0022` | 首屏加载、控制面响应与 100 并发可靠性指标 | `API-SRS-6.1.0` | `CSCI-1..4`, `OPS-03` | `API_TEST8.1`–`API_TEST8.6` | 通过 |
+| `API-USR-0023` | 历史扩展项边界声明（见 2.3 节不纳入范围说明） | `API-JS-0003 §2, §13` | `OPS-04` | `API_TEST1.2`, `API_TEST5.1`, `API_TEST6.4`, `API_TEST7.3` | 首期不纳入（已按设计边界替代实现） |
+
+### 2.2 反向追溯（系统测试用例 -> 概要/详细设计 -> 系统需求 -> 用户需求）
+
+| 测试用例区间 | 对应模块 | 概要/详细设计项 | 系统需求 ID | 用户需求 ID |
+| --- | --- | --- | --- | --- |
+| `API_TEST1.1`–`API_TEST1.4` | 模块 1：环境启动与健康检查 | `CSCI-1`, `CSCI-4`, `FR-09`, `OPS-01`, `OPS-02` | `API-SRS-1.1.0`, `API-SRS-5.3.0` | `API-USR-0001`, `API-USR-0020`, `API-USR-0023` |
+| `API_TEST2.1`–`API_TEST2.7` | 模块 2：认证、校验与 RBAC 隔离 | `CSCI-1`, `FR-01` | `API-SRS-1.2.0`–`1.4.0` | `API-USR-0002`–`0004` |
+| `API_TEST3.1`–`API_TEST3.4` | 模块 3：组织、项目与白名单管理 | `CSCI-2`, `FR-02`, `FR-03`, `FR-04` | `API-SRS-2.1.0`–`2.3.0`, `2.6.0`, `3.1.0` | `API-USR-0005`–`0007`, `0010`, `0011` |
+| `API_TEST4.1`–`API_TEST4.3` | 模块 4：供应商、模型与 Probe | `CSCI-2`, `FR-03` | `API-SRS-2.4.0`–`2.6.0` | `API-USR-0008`–`0010` |
+| `API_TEST5.1`–`API_TEST5.4` | 模块 5：API Key 双级审批与领取撤销 | `CSCI-2`, `FR-04`, `OPS-04` | `API-SRS-3.1.0`–`3.3.0` | `API-USR-0011`–`0013`, `0023` |
+| `API_TEST6.1`–`API_TEST6.5` | 模块 6：网关代理、计费与超额/撤销拦截 | `CSCI-3`, `FR-05`, `FR-06` | `API-SRS-4.1.0`–`4.3.0` | `API-USR-0014`–`0016` |
+| `API_TEST7.1`–`API_TEST7.4` | 模块 7：调用日志、输入监控与用量看板 | `CSCI-4`, `FR-07`, `FR-08` | `API-SRS-5.1.0`, `5.2.0` | `API-USR-0016`, `0017`, `0019`, `0023` |
+| `API_TEST8.1`–`API_TEST8.6` | 模块 8：性能、并发与可靠性量化验收 | `CSCI-1..4`, `OPS-03` | `API-SRS-1.3.0`, `4.2.0`, `6.1.0` | `API-USR-0003`, `0015`, `0022` |
+
+### 2.3 首期设计边界与历史扩展项说明（对应 `API-JS-0003` §2 & §13）
+
+1. **阈值告警邮件**：首期不实现通知中心与阈值告警邮件，以项目/Key 月度 credit 硬限额拦截（`429 api_key_quota_exceeded`）与三角色实时用量看板替代（见 `API_TEST6.4`、`API_TEST7.1`）。
+2. **自动额度审批**：首期严格执行“学生申请 -> 导师初审 -> 老师终审”双级人工状态机，不提供自动审批规则（见 `API_TEST5.1`、`API_TEST5.2`）。
+3. **业务 DELETE API**：首期所有组织、项目、模型、供应商与 Key 资源均通过 `active/inactive/disabled` 停用或 `revoked` 撤销管理，不提供物理删除接口及 `deleted_at` 软删除（见 `API_TEST5.4`）。
+4. **自动风险评分**：首期以输入监控列表脱敏预览（仅 `preview`）与详情全文按次访问审计替代自动风险评分模型（见 `API_TEST7.3`）。
+5. **Redis 降级只读容灾**：首期要求控制面与网关状态强一致，`/health/ready` 严格检查 PostgreSQL 与 Redis 双依赖就绪状态，不启用 Redis 失联下的降级只读回退模式（见 `API_TEST1.2`）。
+
+---
+
+## 3. 系统测试用例及执行记录（模块 1–4）
+
+### 3.1 模块 1：环境启动与公网健康检查
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST1.1` | 后端进程存活探针检查（`/health/live`） | 公网后端 `https://api.lwm78.top`（`v0.8.5` `f182e08`） | `INST-1.1` | 1. 向 `GET /health/live` 发起单次探测。<br>2. 预热连接池后连续顺序请求 `N=30` 次并统计时延。 | 返回 `200 OK` 及 `{"status":"ok"}`；`30/30` 全部成功，`p95 <= 1000 ms`。 | 单次返回 `200 {"status":"ok"}`；`N=30` 预热请求 `30/30` 均 `200 OK`（0 错误），`min=452.32 ms`、`avg=520.99 ms`、`p50=466.98 ms`、`p95=761.71 ms`、`p99=1211.16 ms`、`max=1341.40 ms`（通过）。 | 课题组测试员（自动化巡检） | 2026-12-03 22:16 | 冷建连首轮 `p50=505.86 ms`、2 次边缘抖动致 `p95=1665.97 ms`，`30/30` 均 `200`。 |
+| `API_TEST1.2` | 后端严格双依赖就绪检查（`/health/ready`） | 公网后端 + PostgreSQL 17 + Redis 8 | `INST-1.2` | 1. 向 `GET /health/ready` 发起单次探测。<br>2. 预热后连续顺序请求 `N=30` 次。<br>3. 核对 PostgreSQL 与 Redis 检查字段。 | 返回 `200 OK` 及 `{"checks":{"postgres":"ok","redis":"ok"},"status":"ok"}`；`30/30` 均成功，`p95 <= 1000 ms`。 | 单次返回 `200 {"checks":{"postgres":"ok","redis":"ok"},"status":"ok"}`；`N=30` 预热请求 `30/30` 均 `200 OK`，`min=447.48 ms`、`avg=491.09 ms`、`p50=470.31 ms`、`p95=614.65 ms`、`p99=696.60 ms`、`max=707.47 ms`（通过）。 | 课题组测试员（自动化巡检） | 2026-12-03 22:16 | 体现严格就绪策略，不启用 Redis 降级只读回退。 |
+| `API_TEST1.3` | 公网前端直连与 Vercel SPA 路由回退验证 | 公网前端 `https://www.lwm78.top` + Playwright Chromium | `INST-1.3` | 1. 浏览器直接访问并刷新 `/login`、`/teacher/models`、`/mentor/reviews`、`/student/api-keys`。<br>2. 检查 HTTP 状态码与页面渲染标题。 | 所有深链直连与刷新均返回 `200/200`（不出现 Vercel `404`），未认证路由回退渲染 `登录控制台`。 | `/login`、`/teacher/models`、`/mentor/reviews`、`/student/api-keys` 直连与刷新均返回 `200/200`，未认证状态下均经 SPA 回退正确展示 `登录控制台`（通过）。 | 课题组测试员（Playwright E2E） | 2026-12-03 23:44 | Vercel 部署编号 `8257559798`。 |
+| `API_TEST1.4` | 控制面 SSE 实时状态事件流订阅（`/api/v1/events`） | 公网后端 `https://api.lwm78.top`（Teacher 登录态） | `INST-1.4` | 1. 使用 Teacher Bearer Token 请求 `GET /api/v1/events`。<br>2. 校验响应头、Content-Type 与心跳帧。 | 返回 `200 OK`、`Content-Type: text/event-stream`，并持续收到 `: heartbeat\n\n` 心跳帧。 | 返回 `200 text/event-stream`（`x-request-id: 01a23c90-7afa-76c8-86e6-a0afe1715277`），成功接收 `: heartbeat\n\n`（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | SSE 仅作状态刷新信号，事件存 Redis。 |
+
+### 3.2 模块 2：身份认证、注册/激活校验、会话恢复与角色权限隔离
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST2.1` | 全角色登录成功与错误凭据中文提示校验 | `https://www.lwm78.top/login` + `POST /api/v1/auth/login` | `INST-2.1` | 1. 依次使用 7 个测试账号（Teacher / Mentor1..3 / Student1..3）登录。<br>2. 在 Playwright `/login` 输入错误密码并提交。 | 7 个有效账号全部返回 `200`；错误凭据返回 `401 INVALID_CREDENTIALS`，页面展示 `邮箱或密码不正确`。 | 7/7 顺序登录均 `200`（`min=582.15 ms`、`avg=686.04 ms`、`p50=609.36 ms`、`p95=945.44 ms`、`max=1012.25 ms`）；错误凭据返回 `401 INVALID_CREDENTIALS`（`request_id: 01a23c91-367a-7bf9-a099-04a044e0e3d4`），UI 显示 `邮箱或密码不正确`（通过）。 | 课题组测试员（Playwright + 压测） | 2026-12-03 23:44 | 7 账号凭据从 Doppler 运行时读取，未落盘。 |
+| `API_TEST2.2` | 注册请求 JSON 未知字段拒绝校验 | `POST /api/v1/auth/register/student` | `INST-2.2` | 1. 构造含非法未知字段的注册 JSON 请求体。<br>2. 发送 `POST /api/v1/auth/register/student`。 | 服务端拒绝未知字段，返回 `400 VALIDATION_ERROR`。 | 返回 `400 VALIDATION_ERROR`（`request_id: 01a23c90-bb7c-7bba-affb-d838516e695f`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | 符合安全规范：未知 JSON 字段必须拒绝。 |
+| `API_TEST2.3` | 老师邀请激活无效令牌拦截 | `POST /api/v1/auth/teacher-invitations/activate` | `INST-2.3` | 1. 向老师邀请激活接口提交伪造/无效激活 token。<br>2. 检查返回状态码与错误码。 | 拒绝激活并返回 `422 INVITATION_INVALID`。 | 返回 `422 INVITATION_INVALID`（`request_id: 01a23c90-c0b3-73ac-aea2-3b7edc22f723`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | 老师邀请令牌仅存 Redis。 |
+| `API_TEST2.4` | 验证码防重复拦截与找回密码保守响应 | `POST /api/v1/auth/verification-codes`, `POST /api/v1/auth/password/forgot` | `INST-2.4` | 1. 使用已注册邮箱请求发送注册验证码。<br>2. 使用不存在邮箱请求找回密码。<br>3. 使用真实测试邮箱触发 1 次找回密码邮件。 | 已注册邮箱返回 `409`；找回密码均保守返回 `202`，不泄露邮箱是否存在。 | 已注册邮箱返回 `409`（`755.56 ms`）；不存在邮箱返回 `202`（`564.29 ms`）；真实测试邮箱触发 SMTP 发送返回 `202`（`2439.57 ms`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 22:16 | 单次真邮发信控制为 1 次以防 SMTP 限流。 |
+| `API_TEST2.5` | Refresh Token 轮换刷新与登出吊销 | `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` | `INST-2.5` | 1. 登录后携带 HttpOnly Refresh Cookie 调用 `/auth/refresh`。<br>2. 调用 `/auth/logout` 吊销当前会话。 | `/auth/refresh` 返回 `200` 并轮换会话；`/auth/logout` 返回 `204 No Content`。 | `/auth/refresh` 返回 `200`（`request_id: 01a23c90-c5f4-7d59-9e0d-637f22e10b07`）；`/auth/logout` 返回 `204`（`request_id: 01a23c90-c923-7677-a38f-0e029b3727a5`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | Refresh Token 使用 Secure/HttpOnly/SameSite Cookie。 |
+| `API_TEST2.6` | 未认证访问受保护接口拦截（`401`） | `GET /api/v1/me` | `INST-2.6` | 1. 不携带 Bearer JWT 与 Cookie 调用 `GET /api/v1/me`。 | 返回 `401 AUTHENTICATION_REQUIRED`。 | 返回 `401 AUTHENTICATION_REQUIRED`（`request_id: 01a23c90-ce53-7a2c-805b-e295da4cdb13`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | — |
+| `API_TEST2.7` | 跨角色越权隔离拦截（`403`） | Student1 / Mentor1 登录态 | `INST-2.7` | 1. Student1 调用 `GET /api/v1/teacher/models`。<br>2. Mentor1 调用 `GET /api/v1/teacher/organizations`。 | 均被 RBAC 拦截并返回 `403 FORBIDDEN`。 | Student1 请求返回 `403 FORBIDDEN`（`01a23c90-d027-76dc-af02-b0cd1c407941`）；Mentor1 请求返回 `403 FORBIDDEN`（`01a23c90-d200-76dd-8548-798d3e79c3e2`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | — |
+
+### 3.3 模块 3：组织、项目、成员与模型白名单管理
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST3.1` | 老师视角组织、项目、导师候选与入驻申请查询 | Teacher 登录态 | `INST-3.1` | 1. 依次调用 `/teacher/organizations`、`/teacher/projects`、`/teacher/organizations/:id/mentor-candidates`、`/teacher/mentor-project-applications`。 | 全部返回 `200 OK`，数据列表与候选/申请记录完整。 | 组织 `200`（n=3, `01a23c90-deb7-79a6-9376-5ba3e903e4b7`）；项目 `200`（n=5, `01a23c90-e08d-79c4-90ba-ea58197a9bff`）；导师候选 `200`（n=3, `01a23c90-e267-749e-b508-f5cbebc1c8d4`）；导师项目申请 `200`（n=3, `01a23c90-e447-7898-a297-905e920f2d2d`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | — |
+| `API_TEST3.2` | 导师视角所属组织、负责项目及入驻申请查询 | Mentor1 登录态 | `INST-3.2` | 1. 依次调用 `/mentor/organizations`、`/mentor/organizations/:id/projects`、`/mentor/project-applications`。 | 全部返回 `200 OK`，严格按导师所属组织与项目范围返回。 | 组织 `200`（n=2, `01a23c90-e61b-7178-a739-5658459c1111`）；组织下项目 `200`（n=1, `01a23c90-e876-700e-9817-1a45852685df`）；项目申请 `200`（n=2, `01a23c90-ea68-7210-b637-3e48b3138ccb`）（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | — |
+| `API_TEST3.3` | 学生模型广场与路由就绪标志（`route_ready`） | `GET /api/v1/student/models`（Student1） | `INST-3.3` | 1. 学生调用 `GET /api/v1/student/models`。<br>2. 校验启用模型清单及 `route_ready` 状态。 | 返回 `200 OK`，各已绑定可用模型 `status: active` 且 `route_ready: true`。 | 返回 `200 OK`（`01a23c90-ec64-7458-86e3-0eb47e0943ce`），包含 `mimo-v2.6-flash`、`deepseek-v4-flash`、`glm-5.1`，均满足 `status: active` 且 `route_ready: true`（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | — |
+| `API_TEST3.4` | 学生申请页无导师防误选与超项目额度拦截 | `https://www.lwm78.top/student/api-keys` | `INST-3.4` | 1. 检查项目下拉框中无导师项目展示。<br>2. 在有导师项目 `823项目` 提交申请额度 `99999.000` credits。 | 无导师项目明确标注不可选；超项目额度提交返回 `400 VALIDATION_ERROR`，弹窗显示中文拦截提示。 | 无导师项目显示 `毕设测试项目2 · 项目额度 20000.000（暂无导师，暂不可选）`；提交 `99999.000` 返回 `400 VALIDATION_ERROR`（`01a23c91-7a3f-798b-9b9d-c6ff1da9d967`），弹窗渲染 `申请月额度不能超过所属项目的月度总额度`（通过）。 | 课题组测试员（Playwright E2E） | 2026-12-03 23:44 | `v0.8.5` 修复了错误横幅与导师标识逻辑。 |
+
+### 3.4 模块 4：供应商、模型管理（含小米 Responses 全路径归一化与 Probe）
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST4.1` | 小米 `mimo-v2.6-flash` 模型详情、绑定及 UI 卡片 | Teacher 登录态 + `/teacher/models` | `INST-4.1` | 1. 调用 `GET /api/v1/teacher/models/detail?model_id=mimo-v2.6-flash`。<br>2. Playwright 查看 `/teacher/models` 模型卡片。 | 接口返回 `200`，显示绑定 `xiaomi-mimo-e2e`（`openai_responses`）；UI 卡片显示倍率与启用状态。 | 接口返回 `200`（`01a23c90-d595-73c0-8a54-6b9f60c61237`），`status: active`、`credit_multiplier: "1.000"`、活跃绑定 `xiaomi-mimo-e2e`（`openai_responses`）；UI 卡片展示 `MiMo V2.6 Flash mimo-v2.6-flash · text 已启用 1.000x`（通过）。 | 课题组测试员（Playwright + API） | 2026-12-03 23:44 | — |
+| `API_TEST4.2` | 完整终结点 URL 归一化与一键 Probe（`/v1/models` + `/v1/responses`） | `POST /api/v1/teacher/model-probes` + 测试密钥 `sk-***（测试期脱敏）` | `INST-4.2` | 1. 传入完整地址 `base_url: "https://api.xiaomimimo.com/v1/responses"` 与脱敏测试密钥执行 Probe。<br>2. 检查路径归一化及参数回填结果。 | 自动归一化至 `/v1/models` 与 `/v1/responses`，双方探测均返回 `200`，正确提取上下文窗口与最大输出。 | 返回 `200 OK`（`01a23c90-d770-7e4e-9ea2-956d3083b954`），`/v1/models` `200`、`/v1/responses` `200`，回填 `context_window: 1000000`、`max_output_tokens: 16000`（通过）。 | 课题组测试员（E2E） | 2026-12-03 23:44 | `v0.8.5` 新增 `NormalizeUpstreamBasePath` 与 `JoinUpstreamEndpoint`。 |
+| `API_TEST4.3` | 修改已有模型倍率必填原因校验与弹窗内错误定位 | `https://www.lwm78.top/teacher/models` | `INST-4.3` | 1. 在 `/teacher/models` 编辑弹窗修改模型倍率，留空变更原因并保存。<br>2. 校验错误码及 `.error.banner` 相对 `[role="dialog"]` 坐标框。 | 返回 `400 VALIDATION_ERROR`；中文错误横幅严格渲染在弹窗内部不溢出。 | 返回 `400 VALIDATION_ERROR`（`01a23c91-550b-774a-8198-3653baf413f0`）；可见 `.error.banner` 文案为 `修改已有模型倍率时必须填写变更原因`（坐标 `209,53.49 862x45`），严格位于 `[role="dialog"]`（`180,15 920x690`）内（通过）。 | 课题组测试员（Playwright E2E） | 2026-12-03 23:44 | — |
+
+---
+
+## 4. 系统测试用例及执行记录（模块 5–8）
+
+### 4.1 模块 5：API Key 申请、双级审批、一次性领取与撤销生命周期
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST5.1` | API Key 审批驳回必填原因校验与正常驳回 | Org `823` / Project `823项目` | `INST-5.1` | 1. Student1 调用 `POST /api/v1/student/api-keys` 提交申请。<br>2. Mentor1 调用 `POST /api/v1/mentor/api-key-reviews/{id}/reject` 传空原因。<br>3. 传入 `"E2E reject reason"` 再次驳回。 | 创建返回 `201`；空原因驳回返回 `400 VALIDATION_ERROR`；填写原因后返回 `204`，状态变为 `rejected`。 | Student1 申请返回 `201`（`01a23ca9-37f4-7a7f-ab15-119ade4c0a73`）；空原因驳回返回 `400 VALIDATION_ERROR`；传入 `"E2E reject reason"` 返回 `204`，`status: "rejected"`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | — |
+| `API_TEST5.2` | UI 申请 -> 导师初审 -> 老师终审 -> 一次性领取全链路 | `https://www.lwm78.top`（Student1 / Mentor1 / Teacher） | `INST-5.2` | 1. Student1 在 `/student/api-keys` 申请 `e2e-xiaomi-live-1796314198`（`5.000` credits，项目 `823项目`）。<br>2. Mentor1 初审通过；Teacher 终审通过。<br>3. Student1 刷新 UI 后点击 `一次性领取` -> `确认领取`。 | 初审、终审均返回 `204`；UI 领取弹窗 `.secret` 显示一次性的完整 Key（记录为脱敏前缀 `neb_sk_iRt6M***`）。 | 申请记录 `01a23cab-cdb4-70f2-8587-67eed6775e1a`（`5.000` credits）；Mentor1 初审 `204`；Teacher 终审 `204`；UI 点击 `一次性领取` -> `确认领取` 后成功捕获 `.secret`（脱敏前缀 `neb_sk_iRt6M***`）（通过）。 | 课题组测试员（Playwright + API） | 2026-12-04 00:12 | 组织 `823`（`01a02dbe-a6b9-72b0-8cd5-daf2f00eeb80`）、项目 `823项目`（`01a02dc3-d732-7993-8bdb-1bac3cc97636`）。 |
+| `API_TEST5.3` | 领取后明文不可复查与重复领取 `409` 幂等保护 | Student1 登录态 + 已领取 Key | `INST-5.3` | 1. 关闭领取弹窗后调用 `GET /api/v1/student/api-keys/{id}`。<br>2. 再次调用 `POST /api/v1/student/api-keys/{id}/claim`。 | 详情返回 `status: "active"` 且不含 `api_key` 明文；二次领取返回 `409 KEY_ALREADY_CLAIMED`。 | `GET` 返回 `status: "active"` 且无 `api_key` 字段；二次 `POST .../claim` 返回 `409 KEY_ALREADY_CLAIMED`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | 满足“明文仅首次领取可见，数据库仅存带 pepper 哈希”规范。 |
+| `API_TEST5.4` | 导师撤销 API Key 必填原因校验与状态流转 | Mentor1 登录态 | `INST-5.4` | 1. 调用 `POST /api/v1/mentor/api-keys/{id}/revoke` 传入 `{"comment":""}`。<br>2. 传入 `"E2E revoke cleanup"` 再次执行撤销。 | 空原因返回 `400 VALIDATION_ERROR`；合法原因返回 `204`，Key 状态变更为 `revoked`。 | 空原因返回 `400 VALIDATION_ERROR`；传入 `"E2E revoke cleanup"` 返回 `204`，`status: "revoked"`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | 中断残留 Key `01a23ca9-883b-7789-8f93-e56e023a68f4` 亦已一并撤销。 |
+
+### 4.2 模块 6：标准模型网关鉴权、协议代理、额度扣减与超额拦截
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST6.1` | 网关 `/v1/responses` 非流式调用（路由至小米 `mimo-v2.6-flash`） | `POST https://api.lwm78.top/v1/responses` + `neb_sk_iRt6M***` | `INST-6.1` | 1. 携带活跃 Key 发送 `{"model":"mimo-v2.6-flash","input":"ping","max_output_tokens":32,"stream":false}`。 | 返回 `200 OK`、响应头含 `x-request-id`，并返回模型输出与 token `usage`。 | 返回 `200 OK`（`x-request-id: 01a23cac-0445-7199-87b5-e564f220ceb0`），`usage: {input_tokens: 8, output_tokens: 32, total_tokens: 40}`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | 上游自动注入解密后供应商凭据。 |
+| `API_TEST6.2` | 网关 `/v1/responses` SSE 流式调用（`stream: true`） | `POST https://api.lwm78.top/v1/responses` + `neb_sk_iRt6M***` | `INST-6.2` | 1. 携带活跃 Key 发送 `stream: true` 的 `/v1/responses` 请求。<br>2. 校验 SSE 事件帧完整性。 | 返回 `200 OK`，SSE 事件流包含 `response.created` 与 `response.completed`。 | 返回 `200 OK`（`x-request-id: 01a23cac-13c6-7a00-a47f-3cbe0dde70ec`），SSE 流完整包含 `response.created` 与 `response.completed`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | — |
+| `API_TEST6.3` | 项目模型白名单外模型请求拦截（`400 model_not_allowed`） | `POST /v1/responses` + `neb_sk_iRt6M***` | `INST-6.3` | 1. 使用仅在 `823项目` 白名单授权 `mimo-v2.6-flash` 的 Key 请求 `model: "deepseek-v4-flash"`。 | 网关白名单拦截并返回 `400 model_not_allowed`。 | 返回 `400 model_not_allowed`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | — |
+| `API_TEST6.4` | 导师调额至已用额度触发 `429` 超额硬拦截 | Mentor1 + 网关 `/v1/responses` | `INST-6.4` | 1. Key 已消耗 `2.000` credits 后，Mentor1 调用 `PATCH /api/v1/mentor/api-keys/{id}/monthly-credit-quota` 将额度调为 `"2.000"`。<br>2. 再次发起 `/v1/responses` 请求。 | 调额返回 `204`；再次调用网关触发月度额度硬拦截，返回 `429 api_key_quota_exceeded`。 | `PATCH` 调额返回 `204`；后续 `/v1/responses` 返回 `429 api_key_quota_exceeded`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | — |
+| `API_TEST6.5` | 已撤销 API Key 网关即时拒绝（`401 invalid_api_key`） | `POST /v1/responses` + 已撤销 Key | `INST-6.5` | 1. 执行 `API_TEST5.4` 将 Key 状态撤销为 `revoked`。<br>2. 使用原 Key 再次发起 `/v1/responses` 调用。 | 网关立即拒绝该 Key，返回 `401 invalid_api_key`。 | 返回 `401 invalid_api_key`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | — |
+
+### 4.3 模块 7：调用日志、输入监控全文访问审计与多维用量看板
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST7.1` | 学生、导师与老师三视角用量/花费统计一致性核对 | Student1 / Mentor1 / Teacher 登录态 | `INST-7.1` | 1. 调用 `GET /api/v1/student/usage`。<br>2. 调用 `GET /api/v1/mentor/projects/{pid}/usage`。<br>3. 调用 `GET /api/v1/teacher/project-spend` 核对 `823项目`（`2026-12`）。 | 学生侧 Key 用量 `2.000`；导师项目与老师花费的 `charged`、模型次数与 credit 扣减完全一致。 | 学生 Key `used: "2.000"`；导师项目 `charged: "14.000"`；老师花费 `823项目` `2026-12`：`quota: "20000.000"`、`allocated: "6027.000"`、`charged: "14.000"`、`pending: "0.000"`、`available: "13973.000"`，`mimo-v2.6-flash` `calls: 14`、`credits: "14.000"`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | `v0.8.5` 改为只读查询+批量聚合。 |
+| `API_TEST7.2` | 导师调用日志记录与结算状态校验 | `GET /api/v1/mentor/call-logs`（Mentor1） | `INST-7.2` | 1. 查询 `GET /api/v1/mentor/call-logs`。<br>2. 检索非流式与流式两次网关调用记录及 `billing_state`。 | 列表包含两条调用日志，`credits` 与 `billing_state: "charged"` 准确无误。 | 包含两条记录：`01a23cac-0453-70e6-8ff2-111df3f5bcdf`（`credits: "1.000"`, `billing_state: "charged"`）与 `01a23cac-13c9-7a64-ab1f-02079695ec54`（`credits: "1.000"`）（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | — |
+| `API_TEST7.3` | 导师输入监控列表脱敏与详情全文访问审计 | Mentor1 登录态 | `INST-7.3` | 1. 调用 `GET /api/v1/mentor/input-monitor` 检查列表返回字段。<br>2. 调用 `GET /api/v1/mentor/input-monitor/01a23cac-0453-70e6-8ff2-111df3f5bcdf` 读取详情。 | 列表仅含 `preview` 摘要、省略 `content`；详情返回完整 `content`（含 `"ping"`）并记录访问审计。 | 列表响应省略 `content` 仅返回 `preview`；详情接口返回 `content` 包含 `"ping"`（通过）。 | 课题组测试员（E2E） | 2026-12-04 00:12 | — |
+| `API_TEST7.4` | 五大用量与监控前端看板无错渲染验证 | Playwright Chromium（`https://www.lwm78.top`） | `INST-7.4` | 1. 分别登录对应角色访问 `/student/usage`、`/mentor/projects`、`/mentor/call-logs`、`/mentor/input-monitor`、`/teacher/project-spend`。<br>2. 检查核心文字与 `.error.banner` 数量。 | 5 个看板均正常展示业务数据且 `.error.banner` 为 `0`。 | `/student/usage`（个人用量，展示测试 Key）、`/mentor/projects`（项目管理）、`/mentor/call-logs`（调用日志）、`/mentor/input-monitor`（输入监控）、`/teacher/project-spend`（项目花费，展示 `823项目`）全部正常渲染且均为 `0` 个 `.error.banner`（通过）。 | 课题组测试员（Playwright E2E） | 2026-12-04 00:12 | — |
+
+### 4.4 模块 8：性能、并发与可靠性量化验收
+
+| 用例唯一标识 | 用例描述（功能描述） | 环境描述 | 实例编号 | 操作步骤 | 期望输出 | 测试记录 | 测试人员 | 测试时间 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `API_TEST8.1` | 公网前端首屏加载性能（Cold / Warm） | `https://www.lwm78.top/login`（Playwright Chromium, N=5） | `INST-8.1` | 1. 冷缓存（Cold）打开 `/login` 5 次并采集 Navigation Timing。<br>2. 热缓存（Warm）打开 `/login` 5 次并统计 TTFB / DCL / Load。 | `100% 200`；Nav TTFB `<= 2000 ms`，Load `<= 3000 ms`。 | 资源 `index-DedznUin.js`（257,846 B）+ `index-C1dJli3X.css`（9,021 B）；Cold（5/5 200，传输 267,612 B）：Server TTFB avg `227.12 ms` / p95 `243.84 ms`，Nav TTFB avg `627.42 ms` / p95 `651.64 ms`，Load avg `1713.22 ms` / p95 `1922.04 ms`；Warm（5/5 200，传输 900 B）：Nav TTFB avg `257.60 ms` / p95 `307.40 ms`，Load avg `519.84 ms` / p95 `558.50 ms`（通过）。 | 课题组测试员（性能基准测试） | 2026-12-03 22:16 | — |
+| `API_TEST8.2` | 10 个常规控制面端点顺序时延基线 | `https://api.lwm78.top`（N=20/端点，基线 RTT 442–452 ms） | `INST-8.2` | 1. 预热后依次对 `/me`、`student/*`、`mentor/*`、`teacher/*` 共 10 个只读 GET 端点各顺序请求 `20` 次。 | 200 次请求 `100% 200 OK`，各端点 `p95 <= 1000 ms`。 | 200/200 均 `200 OK`（0 错误），各端点 `p95` 范围为 `475.39 ms`（`/student/usage`）至 `874.42 ms`（`/mentor/call-logs`），全数达标（通过）。 | 课题组测试员（性能基准测试） | 2026-12-03 22:16 | 详情指标见第 5.1 节汇总表。 |
+| `API_TEST8.3` | 100 并发持续压测（100 Worker × 10 轮 = 1,000 请求） | 100 并发协程 + 7 角色 JWT 轮转 + 10 端点 | `INST-8.3` | 1. 启动 100 并发 Worker 对 10 个常规控制面 GET 端点执行 10 轮共 1,000 次请求。<br>2. 统计成功率、RPS 与全局/分端点时延。 | `100% 200 OK`（0 错误），全局 `p95 <= 1000 ms`。 | `1000/1000` 全部 `200 OK`（100.00%，0 错误），总耗时 `6,298.10 ms`，吞吐 `158.78 RPS`；`min=444.44 ms`、`avg=541.37 ms`、`p50=493.51 ms`、`p95=777.73 ms`、`p99=898.41 ms`、`max=1402.27 ms`（通过）。 | 课题组测试员（性能基准测试） | 2026-12-03 22:16 | 较 `v0.8.4`（`p95=1131.03 ms` / `128.35 RPS`）显著优化，见第 5.2 节对比。 |
+| `API_TEST8.4` | 100 并发瞬时同步 Burst 压测（Warm 连接池 vs Cold-TLS） | 100 并发 Barrier 同步脉冲 | `INST-8.4` | 1. 在复用连接池（Warm）条件下同步释放 100 并发请求。<br>2. 另行记录 Cold-TLS 100 并发建连压测对照。 | Warm Burst `100/100 200 OK` 且 `p95 <= 1000 ms`；Cold-TLS 0 丢包。 | Warm Burst：`100/100 200 OK`，耗时 `914.55 ms`，`109.34 RPS`，`min=494.40 ms`、`avg=618.39 ms`、`p50=601.82 ms`、`p95=775.23 ms`、`p99=790.10 ms`、`max=913.72 ms`（通过）；Cold-TLS Burst：`100/100 200 OK`，耗时 `3,072.35 ms`，`32.55 RPS`，`p50=2764.39 ms`、`p95=2992.14 ms`（0 丢连）。 | 课题组测试员（性能基准测试） | 2026-12-03 22:16 | Cold-TLS 主要反映 99 路并发客户端 TCP+TLS 握手开销。 |
+| `API_TEST8.5` | 网关 `/v1/responses` 非流式与流式 TTFT 代理开销（N=5） | 小米 `mimo-v2.6-flash` + `neb_sk_Scc***` | `INST-8.5` | 1. 发送 5 次非流式请求（`max_output_tokens: 32`）。<br>2. 发送 5 次流式请求，对比响应头、首 SSE 事件 `response.created` 与首 token delta TTFT。 | 非流式与流式均 `5/5 200 OK`；网关代理流式额外缓冲开销极低。 | 非流式 `5/5 200`（`min=1779.35 ms`、`avg=2217.21 ms`、`p50=1976.43 ms`、`p95=2792.52 ms`、`max=2822.46 ms`）；流式 `5/5 200`：响应头 avg `2196.29 ms`，首个 SSE 事件 `response.created` avg `2196.40 ms`（代理额外缓冲开销 `<0.2 ms`），首 token TTFT avg `2777.39 ms`，流完成 avg `2785.32 ms`（通过）。 | 课题组测试员（性能基准测试） | 2026-12-03 22:16 | 测试临时 Key `neb_sk_Scc***` 已撤销。 |
+| `API_TEST8.6` | 邮件触发类认证接口单次保守耗时校验 | `POST /api/v1/auth/password/forgot` | `INST-8.6` | 1. 发起 1 次真实测试邮箱找回密码请求并计时。 | 返回 `202` 且耗时 `<= 3000 ms`。 | 返回 `202`，实测耗时 `2439.57 ms`（`<= 3000 ms` 通过）。 | 课题组测试员（性能基准测试） | 2026-12-03 22:16 | — |
+
+---
+
+## 5. 性能与并发量化指标汇总（`v0.8.5` 实测）
+
+### 5.1 常规控制面端点顺序时延与 100 并发压测分端点明细
+
+| 控制面端点 | 顺序 `N=20` min / avg / p50 / p95 / max（ms） | 100 并发（`100 req/端点`）avg / p50 / p95（ms） | 成功率 | 判定（目标 `p95 <= 1000 ms`） |
+| --- | --- | --- | --- | --- |
+| `GET /api/v1/me` | 442.02 / 465.17 / 453.63 / 508.34 / 593.67 | 522.18 / 492.25 / 717.34 | 100% | 通过 |
+| `GET /api/v1/student/organizations` | 442.78 / 490.48 / 458.28 / 668.91 / 784.48 | 531.90 / 485.18 / 793.30 | 100% | 通过 |
+| `GET /api/v1/student/models` | 441.93 / 486.73 / 471.40 / 590.34 / 667.69 | 536.09 / 488.86 / 766.14 | 100% | 通过 |
+| `GET /api/v1/student/api-keys` | 463.25 / 470.27 / 466.49 / 485.09 / 496.72 | 546.62 / 503.74 / 747.13 | 100% | 通过 |
+| `GET /api/v1/student/usage` | 443.97 / 460.38 / 463.68 / 475.39 / 484.65 | 555.63 / 491.32 / 827.10 | 100% | 通过 |
+| `GET /api/v1/mentor/api-key-reviews` | 446.92 / 463.58 / 459.04 / 496.23 / 516.99 | 557.66 / 500.49 / 765.34 | 100% | 通过 |
+| `GET /api/v1/mentor/call-logs` | 484.18 / 540.32 / 492.87 / 874.42 / 1048.46 | 558.04 / 519.54 / 797.17 | 100% | 通过 |
+| `GET /api/v1/teacher/models` | 442.70 / 473.31 / 464.79 / 527.55 / 553.63 | 539.94 / 495.23 / 809.38 | 100% | 通过 |
+| `GET /api/v1/teacher/projects` | 447.17 / 488.56 / 479.98 / 557.29 / 575.42 | 521.89 / 485.47 / 728.53 | 100% | 通过 |
+| `GET /api/v1/teacher/project-spend` | 447.22 / 485.82 / 463.78 / 531.07 / 832.33 | 543.78 / 488.15 / 829.43 | 100% | 通过 |
+
+### 5.2 版本优化对比（`v0.8.4` 基线 vs `v0.8.5` 只读查询与 N+1 消除后）
+
+针对 `v0.8.4` 100 并发持续压测暴露的高尾延迟，研发团队在 `v0.8.5` 移除了用量读取路径中的 `EnsureCurrentBuckets()` 写事务及 `rows.Next()` 嵌套 SQL，对 `ProjectSpendSummaries` 改为 2 条 SQL 批量聚合，并增加 `APIKey` 预加载及 `SetMaxIdleConns(25)`，实测效果对比如下：
+
+| 对比维度（100 并发持续压测 `100 x 10`） | `v0.8.4` 优化前基线 | `v0.8.5` 优化后实测 | 提升幅度 / 结论 |
+| --- | --- | --- | --- |
+| 全局吞吐量（RPS） | `128.35 RPS` | `158.78 RPS` | 吞吐提升 `+23.71%` |
+| 全局 `p95` 时延 | `1131.03 ms` | `777.73 ms` | 降低 `353.30 ms`（`-31.24%`，达标 `<=1000 ms`） |
+| `/api/v1/teacher/project-spend` `p95` | `1633.10 ms` | `829.43 ms` | 降低 `803.67 ms`（`-49.21%`） |
+| `/api/v1/student/api-keys` `p95` | `1198.71 ms` | `747.13 ms` | 降低 `451.58 ms`（`-37.67%`） |
+| `/api/v1/student/usage` `p95` | `1129.41 ms` | `827.10 ms` | 降低 `302.31 ms`（`-26.77%`） |
+| `/api/v1/teacher/models` `p95` | `1025.73 ms` | `809.38 ms` | 降低 `216.35 ms`（`-21.09%`） |
+
+### 5.3 网关 `/v1/responses` 流式 TTFT 阶段拆解（`N=5`，`mimo-v2.6-flash`）
+
+| 流式阶段 | min（ms） | avg（ms） | p50（ms） | p95（ms） | max（ms） | 说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 响应头返回（Response Headers） | 1323.38 | 2196.29 | 2065.95 | 2792.86 | 2798.20 | 含公网 RTT 与上游建连响应 |
+| 首 SSE 事件（`response.created`） | 1323.65 | 2196.40 | 2066.01 | 2792.93 | 2798.25 | 网关转发额外缓冲开销 `< 0.2 ms` |
+| 首 token delta（`TTFT`） | 1897.61 | 2777.39 | 2709.62 | 3464.55 | 3513.65 | 含 ~450 ms Tunnel RTT 及上游推理首字 |
+| 流式完成（`response.completed`） | 1901.80 | 2785.32 | 2709.80 | 3475.16 | 3526.40 | 端到端完整接收 |
+
+---
+
+## 6. 系统测试总结与交付结论
+
+1. **功能覆盖率**：针对用户需求 `API-USR-0001`–`API-USR-0023`（扣除 `API-USR-0018`、`API-USR-0021` 两个保留编号及 `API-USR-0023` 声明的首期不纳入项）共设计并执行 **37 个系统测试用例**（模块 1–8：`API_TEST1.1`–`API_TEST8.6`），公网生产版本 `v0.8.5`（`f182e08`）全部实测 **100% 通过**。
+2. **核心链路闭环**：小米 `https://api.xiaomimimo.com/v1/responses` 全路径 URL 归一化与一键 Probe（`/v1/models`、`context_window=1000000`、`max_output_tokens=16000`）、学生申请 -> 导师初审 -> 老师终审 -> 一次性领取（`neb_sk_iRt6M***`）、网关非流式与 SSE 流式代理、三视角用量与花费一致（`14.000 credits / 14 calls`）、输入监控列表脱敏与详情全文审计、超额 `429` 拦截与撤销 `401` 拒绝均在真实公网环境闭环验证通过。
+3. **性能与可靠性**：前端首屏加载（Cold Load `p95=1922.04 ms` / Warm Load `p95=558.50 ms`）、100 并发持续压测（`1000/1000` 全部 `200 OK`、`158.78 RPS`、`p95=777.73 ms <= 1000 ms`）、100 并发 Warm Burst（`100/100 200 OK`、`p95=775.23 ms`）及网关流式代理开销（`<0.2 ms`）均达到课程交付与生产运行要求。
+4. **测试收尾合规**：所有临时测试 API Key 已撤销，未留存明文密钥、密码、JWT 或数据库连接串，符合《API 管理与调用审计系统（Nebula）》安全与文档交付规范。

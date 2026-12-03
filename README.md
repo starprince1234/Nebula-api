@@ -64,6 +64,8 @@ cmd/
   migrate/                         显式创建 citext extension 与 Ent schema
   server/                          服务入口、依赖装配、bootstrap、优雅停机（PostgreSQL 50 最大连接 / 25 空闲连接）
 docs/
+  API-JS-0004-系统测试用例及记录表.docx  系统测试用例及记录表（Word 交付件）
+  API-JS-0004-系统测试用例及记录表.md    系统测试用例及记录表（Markdown 版）
   API_DOCUMENTATION.md            控制面与网关契约
   DATABASE.md                     表结构与事务规则
   TESTING_AND_TROUBLESHOOTING.md  测试策略与支持排障
