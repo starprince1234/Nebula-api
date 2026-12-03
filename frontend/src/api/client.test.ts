@@ -24,6 +24,10 @@ describe('API client', () => {
     expect(apiErrorMessage(new APIError('one or more models are not ready', 409, 'MODEL_NOT_READY', { model_ids: ['gpt-4.1', 'embedding-3'] }))).toContain('gpt-4.1、embedding-3')
     expect(apiErrorMessage(new APIError('json: unknown field "confirm"', 400, 'VALIDATION_ERROR', [{ field: 'body', reason: 'json: unknown field "confirm"' }]))).toContain('confirm')
     expect(apiErrorMessage(new APIError('email is already registered', 409, 'EMAIL_ALREADY_REGISTERED'))).toBe('该邮箱已注册，请直接登录')
+    expect(apiErrorMessage(new APIError('invalid email or password', 401, 'INVALID_CREDENTIALS'))).toBe('邮箱或密码不正确')
+    expect(apiErrorMessage(new APIError('invalid email', 400, 'VALIDATION_ERROR'))).toBe('邮箱格式不正确，请检查后重试')
+    expect(apiErrorMessage(new APIError('API key name is already in use', 409, 'RESOURCE_NAME_CONFLICT'))).toBe('Key 名称已存在，请更换名称')
+    expect(apiErrorMessage(new APIError('model ID already exists', 409, 'RESOURCE_NAME_CONFLICT'))).toBe('该模型 ID 已存在，请直接配置已有模型')
     expect(apiErrorMessage(new APIError('dependency failure', 503, 'DEPENDENCY_UNAVAILABLE', { operation: 'api_key_approval', state_changed: false }, 'request-123'))).toBe('终审未完成，额度和申请状态均未变更。请联系管理员并提供请求编号 request-123')
   })
 
