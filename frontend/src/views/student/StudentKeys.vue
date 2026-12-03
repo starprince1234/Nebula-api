@@ -11,29 +11,139 @@ import { useLoadState } from '../../composables/useLoadState'
 import { useToast } from '../../composables/useToast'
 import { changedApiKeyID } from '../../utils/keyStatusEvents'
 
-const orgs=ref<Organization[]>([]),projects=ref<Project[]>([]),models=ref<Model[]>([]),keys=ref<ApiKey[]>([]),detail=ref<ApiKey|null>(null),secret=ref(''),copied=ref(false),claimConfirm=ref<ApiKey|null>(null),modelDialog=ref(false),marketOpen=ref(false),error=ref(''),modelQuery=ref(''),marketPage=ref(1),nameTouched=ref(false)
-const toast=useToast(),loadState=useLoadState()
-const form=reactive({organization_id:'',project_id:'',models:[] as RequestedModel[],name:'',requested_monthly_credits:'2000.000'})
-const custom=reactive({model_id:'',display_name:''})
-const selectedKeys=computed(()=>new Set(form.models.map(model=>model.model_id.toLowerCase())))
-const commonModels=computed(()=>models.value.filter(model=>model.is_common))
-const filteredModels=computed(()=>models.value.filter(model=>!modelQuery.value||`${model.display_name} ${model.model_id} ${model.capabilities.join(' ')}`.toLowerCase().includes(modelQuery.value.toLowerCase())))
-const pageSize=10,totalPages=computed(()=>Math.max(1,Math.ceil(filteredModels.value.length/pageSize))),pageModels=computed(()=>filteredModels.value.slice((marketPage.value-1)*pageSize,marketPage.value*pageSize))
-const canSubmit=computed(()=>Boolean(form.organization_id&&form.project_id&&form.name.trim()&&form.requested_monthly_credits&&form.models.length>0&&form.models.length<=100))
-watch(()=>custom.model_id,value=>{if(!nameTouched.value)custom.display_name=value});watch(modelQuery,()=>marketPage.value=1)
-async function load(){await loadState.run(async()=>{try{[orgs.value,models.value,keys.value]=await Promise.all([studentAPI.organizations(),studentAPI.models(),studentAPI.keys()]);error.value=''}catch(caught){error.value=msg(caught)}})}
-async function chooseOrg(){if(form.models.length&&!confirm('切换组织将清空项目和已选模型，是否继续？'))return;form.project_id='';form.models=[];projects.value=form.organization_id?await studentAPI.projects(form.organization_id):[]}
-function selected(modelID:string){return selectedKeys.value.has(modelID.toLowerCase())}
-function toggleModel(model:Model){const index=form.models.findIndex(value=>value.model_id.toLowerCase()===model.model_id.toLowerCase());if(index>=0)form.models.splice(index,1);else if(form.models.length<100)form.models.push({model_id:model.model_id})}
-function resetCustom(){Object.assign(custom,{model_id:'',display_name:''});nameTouched.value=false}
-function acceptModel(){const modelID=custom.model_id.trim();if(!modelID){error.value='模型 ID 必填';return}const existing=models.value.find(model=>model.model_id.toLowerCase()===modelID.toLowerCase());if(existing){toggleModel(existing)}else if(!selected(modelID)&&form.models.length<100){form.models.push({model_id:modelID,...(custom.display_name.trim()?{display_name:custom.display_name.trim()}:{})})}modelDialog.value=false;resetCustom()}
-async function submit(){if(!canSubmit.value)return;try{await studentAPI.submit({...form});Object.assign(form,{organization_id:'',project_id:'',models:[],name:'',requested_monthly_credits:'2000.000'});projects.value=[];await load();toast.success('密钥申请已提交')}catch(caught){error.value=msg(caught)}}
-async function show(id:string){try{detail.value=await studentAPI.key(id);secret.value='';copied.value=false}catch(caught){error.value=msg(caught)}}
-async function claim(){if(!claimConfirm.value)return;try{const result=await studentAPI.claim(claimConfirm.value.id);secret.value=result.api_key;detail.value=claimConfirm.value;claimConfirm.value=null;await load()}catch(caught){error.value=msg(caught)}}
-async function copy(){try{await navigator.clipboard.writeText(secret.value);copied.value=true;toast.success('已复制密钥')}catch{toast.error('复制失败，请手动复制')}}
-function closeSecret(){if(secret.value&&!copied.value&&!confirm('密钥尚未复制，关闭后无法再次查看。确定关闭？'))return;secret.value='';detail.value=null}
-async function refresh(event:Event){const payload=(event as CustomEvent).detail,changedID=payload?.event==='api_key.status_changed'?changedApiKeyID(keys.value,payload.data):null;await load();if(changedID)await show(changedID)}
-function msg(caught:unknown){return caught instanceof APIError?caught.message:'请求失败，请稍后重试'}
-onMounted(()=>{void load();window.addEventListener('nebula:refresh',refresh)});onBeforeUnmount(()=>window.removeEventListener('nebula:refresh',refresh))
+const orgs = ref<Organization[]>([]), projects = ref<Project[]>([]), models = ref<Model[]>([]), keys = ref<ApiKey[]>([])
+const detail = ref<ApiKey | null>(null), secret = ref(''), copied = ref(false), claimConfirm = ref<ApiKey | null>(null)
+const modelDialog = ref(false), marketOpen = ref(false), error = ref(''), modelError = ref(''), claimError = ref('')
+const modelQuery = ref(''), marketPage = ref(1), nameTouched = ref(false), creditsTouched = ref(false)
+const toast = useToast(), loadState = useLoadState()
+const form = reactive({ organization_id: '', project_id: '', models: [] as RequestedModel[], name: '', requested_monthly_credits: '2000.000' })
+const custom = reactive({ model_id: '', display_name: '' })
+const selectedKeys = computed(() => new Set(form.models.map(model => model.model_id.toLowerCase())))
+const commonModels = computed(() => models.value.filter(model => model.is_common))
+const filteredModels = computed(() => models.value.filter(model => !modelQuery.value || `${model.display_name} ${model.model_id} ${model.capabilities.join(' ')}`.toLowerCase().includes(modelQuery.value.toLowerCase())))
+const pageSize = 10, totalPages = computed(() => Math.max(1, Math.ceil(filteredModels.value.length / pageSize))), pageModels = computed(() => filteredModels.value.slice((marketPage.value - 1) * pageSize, marketPage.value * pageSize))
+const noSelectableProjects = computed(() => Boolean(form.organization_id && projects.value.length > 0 && projects.value.every(project => project.status !== 'active' || !project.has_mentor)))
+const canSubmit = computed(() => Boolean(form.organization_id && form.project_id && form.name.trim() && form.requested_monthly_credits && form.models.length > 0 && form.models.length <= 100))
+watch(() => custom.model_id, value => { if (!nameTouched.value) custom.display_name = value })
+watch(modelQuery, () => marketPage.value = 1)
+watch(() => form.project_id, projectId => {
+  if (!projectId || creditsTouched.value) return
+  const chosen = projects.value.find(project => project.id === projectId)
+  if (!chosen) return
+  const projectQuota = Number(chosen.monthly_credit_quota)
+  if (Number.isFinite(projectQuota) && projectQuota < 2000) form.requested_monthly_credits = chosen.monthly_credit_quota
+  else form.requested_monthly_credits = '2000.000'
+})
+
+let loadFlight: Promise<void> | null = null
+async function load() {
+  if (loadFlight) return loadFlight
+  loadFlight = loadState.run(async () => {
+    try {
+      [orgs.value, models.value, keys.value] = await Promise.all([studentAPI.organizations(), studentAPI.models(), studentAPI.keys()])
+      error.value = ''
+    } catch (caught) {
+      error.value = msg(caught)
+    }
+  }).finally(() => { loadFlight = null })
+  return loadFlight
+}
+async function chooseOrg() {
+  if (form.models.length && !confirm('切换组织将清空项目和已选模型，是否继续？')) return
+  form.project_id = ''
+  form.models = []
+  creditsTouched.value = false
+  form.requested_monthly_credits = '2000.000'
+  try {
+    projects.value = form.organization_id ? await studentAPI.projects(form.organization_id) : []
+    error.value = ''
+  } catch (caught) {
+    error.value = msg(caught)
+  }
+}
+function selected(modelID: string) { return selectedKeys.value.has(modelID.toLowerCase()) }
+function toggleModel(model: Model) { const index = form.models.findIndex(value => value.model_id.toLowerCase() === model.model_id.toLowerCase()); if (index >= 0) form.models.splice(index, 1); else if (form.models.length < 100) form.models.push({ model_id: model.model_id }) }
+function resetCustom() { Object.assign(custom, { model_id: '', display_name: '' }); nameTouched.value = false; modelError.value = '' }
+function acceptModel() { const modelID = custom.model_id.trim(); if (!modelID) { modelError.value = '模型 ID 必填'; return } const existing = models.value.find(model => model.model_id.toLowerCase() === modelID.toLowerCase()); if (existing) { toggleModel(existing) } else if (!selected(modelID) && form.models.length < 100) { form.models.push({ model_id: modelID, ...(custom.display_name.trim() ? { display_name: custom.display_name.trim() } : {}) }) } modelDialog.value = false; resetCustom() }
+async function submit() { if (!canSubmit.value) return; error.value = ''; try { await studentAPI.submit({ ...form }); Object.assign(form, { organization_id: '', project_id: '', models: [], name: '', requested_monthly_credits: '2000.000' }); creditsTouched.value = false; projects.value = []; keys.value = await studentAPI.keys(); toast.success('密钥申请已提交') } catch (caught) { error.value = msg(caught) } }
+async function show(id: string) { try { detail.value = await studentAPI.key(id); secret.value = ''; copied.value = false } catch (caught) { error.value = msg(caught) } }
+async function claim() { if (!claimConfirm.value) return; claimError.value = ''; try { const result = await studentAPI.claim(claimConfirm.value.id); secret.value = result.api_key; detail.value = claimConfirm.value; claimConfirm.value = null; keys.value = await studentAPI.keys() } catch (caught) { claimError.value = msg(caught) } }
+async function copy() { try { await navigator.clipboard.writeText(secret.value); copied.value = true; toast.success('已复制密钥') } catch { toast.error('复制失败，请手动复制') } }
+function closeSecret() { if (secret.value && !copied.value && !confirm('密钥尚未复制，关闭后无法再次查看。确定关闭？')) return; secret.value = ''; detail.value = null }
+async function refresh(event: Event) {
+  const payload = (event as CustomEvent).detail
+  if (payload?.event === 'api_key.status_changed') {
+    const changedID = changedApiKeyID(keys.value, payload.data)
+    try { keys.value = await studentAPI.keys() } catch (caught) { error.value = msg(caught) }
+    if (changedID) await show(changedID)
+    return
+  }
+  if (payload?.event === 'models.common_changed') {
+    try { models.value = await studentAPI.models() } catch (caught) { error.value = msg(caught) }
+    return
+  }
+  await load()
+}
+function msg(caught: unknown) { return caught instanceof APIError ? caught.message : '请求失败，请稍后重试' }
+onMounted(() => { void load(); window.addEventListener('nebula:refresh', refresh) })
+onBeforeUnmount(() => window.removeEventListener('nebula:refresh', refresh))
 </script>
-<template><section class="page"><div class="page-heading"><div><p class="eyebrow">STUDENT</p><h1>申请密钥</h1><p class="muted">提交模型白名单与月度 credit 额度申请。</p></div><button class="button secondary" @click="load">刷新</button></div><p v-if="error" class="error banner">{{error}}</p><LoadingRegion :initial-loading="loadState.initialLoading.value" :refreshing="loadState.refreshing.value" variant="split" label="正在加载申请"><div class="grid two"><section class="panel"><h2>新申请</h2><form @submit.prevent="submit"><label>1. 组织<select v-model="form.organization_id" @change="chooseOrg"><option value="">请选择</option><option v-for="org in orgs" :key="org.id" :value="org.id">{{org.name}}</option></select></label><label>2. 项目<select v-model="form.project_id" :disabled="!form.organization_id"><option value="">请选择</option><option v-for="project in projects" :key="project.id" :value="project.id" :disabled="project.status!=='active'||!project.has_mentor">{{project.name}} · 项目额度 {{project.monthly_credit_quota}}</option></select></label><fieldset :disabled="!form.project_id"><legend>3. 模型白名单（{{form.models.length}}/100）</legend><input v-model="modelQuery" placeholder="搜索模型" @click="marketOpen=true"><div class="model-quick-list"><div v-for="model in commonModels" :key="model.model_id" class="list-row"><div><strong>{{model.display_name}}</strong><p class="muted">{{model.model_id}} · {{model.credit_multiplier??'未配置'}}x</p></div><button type="button" class="button ghost" @click="toggleModel(model)">{{selected(model.model_id)?'取消':'选择'}}</button></div></div><div class="chip-list"><span v-for="model in form.models" :key="model.model_id" class="chip">{{model.display_name||model.model_id}}</span></div><button type="button" class="button secondary" @click="modelDialog=true;resetCustom()">申请新模型</button></fieldset><label>4. Key 名称<input v-model="form.name" maxlength="128" required></label><label>5. 申请月额度（credits）<input v-model="form.requested_monthly_credits" inputmode="decimal" required><small class="muted">导师初审和老师终审时可调整；按北京时间自然月刷新。</small></label><button class="button primary wide" :disabled="!canSubmit">提交申请</button></form></section><section class="panel"><h2>我的申请</h2><article v-for="key in keys" :key="key.id" class="key-card"><div class="row"><div><strong>{{key.name}}</strong><p class="muted">{{key.project.name}} · 申请 {{key.requested_monthly_credits}} credits</p></div><StatusBadge :status="key.status"/></div><StatusProgress :current="key.progress.current" :completed="key.progress.completed_steps"/><div class="actions"><button class="button ghost" @click="show(key.id)">审核状态</button><button v-if="key.status==='approved'" class="button primary" @click="claimConfirm=key">一次性领取</button></div></article></section></div></LoadingRegion><AppDialog :open="marketOpen" title="选择模型广场模型" wide @update:open="marketOpen=$event"><input v-model="modelQuery" autofocus placeholder="名称、模型 ID 或能力"><div v-for="model in pageModels" :key="model.model_id" class="list-row"><div><strong>{{model.display_name}}</strong><p class="muted">{{model.model_id}} · {{model.credit_multiplier??'未配置'}}x</p></div><button type="button" class="button ghost" @click="toggleModel(model)">{{selected(model.model_id)?'取消':'选择'}}</button></div><div class="pagination"><button class="button ghost" :disabled="marketPage<=1" @click="marketPage--">←</button><span>{{marketPage}} / {{totalPages}}</span><button class="button ghost" :disabled="marketPage>=totalPages" @click="marketPage++">→</button></div></AppDialog><AppDialog :open="modelDialog" title="申请新模型" @update:open="modelDialog=$event"><form @submit.prevent="acceptModel"><div class="grid two"><label>模型 ID<input v-model="custom.model_id" required></label><label>模型名称（选填）<input v-model="custom.display_name" @input="nameTouched=true"></label></div><div class="actions"><button class="button primary">加入白名单</button></div></form></AppDialog><AppDialog :open="Boolean(claimConfirm)" title="确认一次性领取" @update:open="claimConfirm=$event?claimConfirm:null"><p>完整 API Key 仅显示一次。</p><button class="button primary" @click="claim">确认领取</button></AppDialog><AppDialog :open="Boolean(detail)" :title="secret?'立即保存 API Key':'申请详情'" @update:open="secret?closeSecret():detail=null"><template v-if="secret"><p class="secret">{{secret}}</p><button class="button secondary" @click="copy">{{copied?'已复制':'复制密钥'}}</button></template><template v-else-if="detail"><StatusProgress :current="detail.progress.current" :completed="detail.progress.completed_steps"/><p>学生申请 {{detail.requested_monthly_credits}} · 导师审核 {{detail.mentor_monthly_credits??'—'}} · 最终额度 {{detail.monthly_credits??'—'}} credits</p><p>{{detail.models.map(model=>`${model.model_id} (${model.credit_multiplier??'未配置'}x)`).join('、')}}</p></template></AppDialog></section></template>
+<template>
+  <section class="page">
+    <div class="page-heading"><div><p class="eyebrow">STUDENT</p><h1>申请密钥</h1><p class="muted">提交模型白名单与月度 credit 额度申请。</p></div><button class="button secondary" @click="load">刷新</button></div>
+    <p v-if="error" class="error banner">{{ error }}</p>
+    <LoadingRegion :initial-loading="loadState.initialLoading.value" :refreshing="loadState.refreshing.value" variant="split" label="正在加载申请">
+      <div class="grid two">
+        <section class="panel">
+          <h2>新申请</h2>
+          <form @submit.prevent="submit">
+            <label>1. 组织<select v-model="form.organization_id" @change="chooseOrg"><option value="">请选择</option><option v-for="org in orgs" :key="org.id" :value="org.id">{{ org.name }}</option></select></label>
+            <label>2. 项目
+              <select v-model="form.project_id" :disabled="!form.organization_id">
+                <option value="">请选择</option>
+                <option v-for="project in projects" :key="project.id" :value="project.id" :disabled="project.status !== 'active' || !project.has_mentor">{{ project.name }} · 项目额度 {{ project.monthly_credit_quota }}{{ project.status !== 'active' ? '（已停用）' : !project.has_mentor ? '（暂无导师，暂不可选）' : '' }}</option>
+              </select>
+              <small v-if="noSelectableProjects" class="muted">该组织下暂无已分配导师的活跃项目，请联系导师申请负责该项目后再试。</small>
+            </label>
+            <fieldset :disabled="!form.project_id">
+              <legend>3. 模型白名单（{{ form.models.length }}/100）</legend>
+              <input v-model="modelQuery" placeholder="搜索模型" @click="marketOpen = true">
+              <div class="model-quick-list"><div v-for="model in commonModels" :key="model.model_id" class="list-row"><div><strong>{{ model.display_name }}</strong><p class="muted">{{ model.model_id }} · {{ model.credit_multiplier ?? '未配置' }}x</p></div><button type="button" class="button ghost" @click="toggleModel(model)">{{ selected(model.model_id) ? '取消' : '选择' }}</button></div></div>
+              <div class="chip-list"><span v-for="model in form.models" :key="model.model_id" class="chip">{{ model.display_name || model.model_id }}</span></div>
+              <button type="button" class="button secondary" @click="modelDialog = true; resetCustom()">申请新模型</button>
+            </fieldset>
+            <label>4. Key 名称<input v-model="form.name" maxlength="128" required></label>
+            <label>5. 申请月额度（credits）<input v-model="form.requested_monthly_credits" inputmode="decimal" required @input="creditsTouched = true"><small class="muted">导师初审和老师终审时可调整；按北京时间自然月刷新。</small></label>
+            <button class="button primary wide" :disabled="!canSubmit">提交申请</button>
+          </form>
+        </section>
+        <section class="panel">
+          <h2>我的申请</h2>
+          <article v-for="key in keys" :key="key.id" class="key-card">
+            <div class="row"><div><strong>{{ key.name }}</strong><p class="muted">{{ key.project.name }} · 申请 {{ key.requested_monthly_credits }} credits</p></div><StatusBadge :status="key.status" /></div>
+            <StatusProgress :current="key.progress.current" :completed="key.progress.completed_steps" />
+            <div class="actions"><button class="button ghost" @click="show(key.id)">审核状态</button><button v-if="key.status === 'approved'" class="button primary" @click="claimError = ''; claimConfirm = key">一次性领取</button></div>
+          </article>
+        </section>
+      </div>
+    </LoadingRegion>
+    <AppDialog :open="marketOpen" title="选择模型广场模型" wide @update:open="marketOpen = $event">
+      <input v-model="modelQuery" autofocus placeholder="名称、模型 ID 或能力">
+      <div v-for="model in pageModels" :key="model.model_id" class="list-row"><div><strong>{{ model.display_name }}</strong><p class="muted">{{ model.model_id }} · {{ model.credit_multiplier ?? '未配置' }}x</p></div><button type="button" class="button ghost" @click="toggleModel(model)">{{ selected(model.model_id) ? '取消' : '选择' }}</button></div>
+      <div class="pagination"><button class="button ghost" :disabled="marketPage <= 1" @click="marketPage--">←</button><span>{{ marketPage }} / {{ totalPages }}</span><button class="button ghost" :disabled="marketPage >= totalPages" @click="marketPage++">→</button></div>
+    </AppDialog>
+    <AppDialog :open="modelDialog" title="申请新模型" @update:open="modelDialog = $event">
+      <p v-if="modelError" class="error banner">{{ modelError }}</p>
+      <form @submit.prevent="acceptModel"><div class="grid two"><label>模型 ID<input v-model="custom.model_id" required></label><label>模型名称（选填）<input v-model="custom.display_name" @input="nameTouched = true"></label></div><div class="actions"><button class="button primary">加入白名单</button></div></form>
+    </AppDialog>
+    <AppDialog :open="Boolean(claimConfirm)" title="确认一次性领取" @update:open="claimConfirm = $event ? claimConfirm : null">
+      <p v-if="claimError" class="error banner">{{ claimError }}</p>
+      <p>完整 API Key 仅显示一次。</p>
+      <button class="button primary" @click="claim">确认领取</button>
+    </AppDialog>
+    <AppDialog :open="Boolean(detail)" :title="secret ? '立即保存 API Key' : '申请详情'" @update:open="$event ? null : (secret ? closeSecret() : detail = null)">
+      <template v-if="secret"><p class="secret">{{ secret }}</p><button class="button secondary" @click="copy">{{ copied ? '已复制' : '复制密钥' }}</button></template>
+      <template v-else-if="detail"><StatusProgress :current="detail.progress.current" :completed="detail.progress.completed_steps" /><p>学生申请 {{ detail.requested_monthly_credits }} · 导师审核 {{ detail.mentor_monthly_credits ?? '—' }} · 最终额度 {{ detail.monthly_credits ?? '—' }} credits</p><p>{{ detail.models.map(model => `${model.model_id} (${model.credit_multiplier ?? '未配置'}x)`).join('、') }}</p></template>
+    </AppDialog>
+  </section>
+</template>

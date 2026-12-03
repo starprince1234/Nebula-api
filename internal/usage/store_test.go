@@ -67,13 +67,67 @@ func TestStudentUsageIncludesZeroCostCalls(t *testing.T) {
 	userID, keyID, modelID := uuid.New(), uuid.New(), uuid.New()
 	month := Month(time.Now()).AddDate(0, -1, 0)
 	mock.ExpectQuery(`SELECT k.id,k.name,k.status`).WithArgs(userID, month).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "status", "quota_milli", "charged_milli", "pending_milli"}).AddRow(keyID, "key", "active", 2000, 0, 0))
-	mock.ExpectQuery(`SELECT c.model_id,m.model_id,c.model_name,c.charged_milli,c.charged_count\+c.zero_cost_count`).WithArgs(keyID, month).WillReturnRows(sqlmock.NewRows([]string{"internal_id", "model_id", "model_name", "charged_milli", "calls"}).AddRow(modelID, "free-model", "Free Model", 0, 4))
+	mock.ExpectQuery(`SELECT c.api_key_id,c.model_id,m.model_id,c.model_name,c.charged_milli,c.charged_count\+c.zero_cost_count`).WithArgs(month, keyID).WillReturnRows(sqlmock.NewRows([]string{"api_key_id", "internal_id", "model_id", "model_name", "charged_milli", "calls"}).AddRow(keyID, modelID, "free-model", "Free Model", 0, 4))
 	usage, err := store.StudentUsage(context.Background(), userID, month)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(usage.Keys) != 1 || len(usage.Keys[0].Models) != 1 || usage.Keys[0].Models[0].ID != "free-model" || usage.Keys[0].Models[0].Calls != 4 {
 		t.Fatalf("unexpected usage: %#v", usage)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStudentUsageCurrentMonthIsReadOnlyWithoutBuckets(t *testing.T) {
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	store := NewStore(database)
+	userID, keyID := uuid.New(), uuid.New()
+	month := Month(time.Now())
+	mock.ExpectQuery(`FROM api_keys k LEFT JOIN api_key_month_credit_buckets`).WithArgs(userID, month).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "status", "quota_milli", "charged_milli", "pending_milli"}).AddRow(keyID, "key", "active", int64(500_000), int64(0), int64(0)))
+	mock.ExpectQuery(`FROM monthly_usage_cube`).WithArgs(month, keyID).WillReturnRows(sqlmock.NewRows([]string{"api_key_id", "internal_id", "model_id", "model_name", "charged_milli", "calls"}))
+	usage, err := store.StudentUsage(context.Background(), userID, month)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(usage.Keys) != 1 || usage.Keys[0].Quota != "500.000" {
+		t.Fatalf("unexpected usage: %#v", usage)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProjectSpendSummariesBatchesReadOnlyQueries(t *testing.T) {
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	store := NewStore(database)
+	p1, p2 := uuid.New(), uuid.New()
+	month := Month(time.Now())
+	mock.ExpectQuery(`FROM projects p LEFT JOIN project_month_credit_buckets`).
+		WithArgs(month, p1, p2).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "quota_milli", "allocated_milli", "charged_milli", "pending_milli"}).
+			AddRow(p1, "Project A", int64(20_000_000), int64(2_000_000), int64(1_000), int64(0)).
+			AddRow(p2, "Project B", int64(10_000_000), int64(0), int64(0), int64(0)))
+	mock.ExpectQuery(`FROM monthly_usage_cube c JOIN models m`).
+		WithArgs(month, p1, p2).
+		WillReturnRows(sqlmock.NewRows([]string{"project_id", "model_id", "model_name", "charged_milli", "charged_count", "zero_cost_count"}).
+			AddRow(p1, "m1", "Model 1", int64(1_000), int64(1), int64(0)).
+			AddRow(p1, "free", "Free Model", int64(0), int64(0), int64(3)))
+	summaries, err := store.ProjectSpendSummaries(context.Background(), []uuid.UUID{p1, p2}, month)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summaries) != 2 || summaries[0].ProjectName != "Project A" || summaries[0].Available != "18000.000" || len(summaries[0].Models) != 1 || len(summaries[0].FreeModels) != 1 || summaries[0].FreeModels[0].Calls != 3 {
+		t.Fatalf("unexpected summaries: %#v", summaries)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

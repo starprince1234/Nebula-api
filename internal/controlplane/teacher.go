@@ -605,14 +605,14 @@ func (s *Service) TeacherModels(ctx context.Context) ([]ModelView, error) {
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list models", err)
 	}
+	routed, err := s.activeRoutedModelIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]ModelView, 0, len(rows))
 	for _, row := range rows {
 		item := modelView(row)
-		ready, err := s.modelHasActiveRoute(ctx, row.ID)
-		if err != nil {
-			return nil, err
-		}
-		item.RouteReady = ready
+		item.RouteReady = routed[row.ID]
 		result = append(result, item)
 	}
 	return result, nil
@@ -704,7 +704,7 @@ func (s *Service) TeacherModel(ctx context.Context, publicModelID string) (Model
 	}
 	result := make([]BindingView, 0, len(bindings))
 	for _, binding := range bindings {
-		result = append(result, s.bindingView(ctx, binding))
+		result = append(result, bindingViewWithModel(binding, row.ModelID))
 	}
 	view := modelView(row)
 	view.RouteReady, err = s.modelHasActiveRoute(ctx, row.ID)
@@ -1031,51 +1031,31 @@ func modelHasActiveRouteExcluding(
 }
 
 func (s *Service) TeacherKeyReviews(ctx context.Context) ([]APIKeyView, error) {
-	rows, err := s.db.APIKey.Query().Where(
+	rows, err := withKeyEdges(s.db.APIKey.Query().Where(
 		apikey.StatusEQ(apikey.StatusPendingTeacher),
-	).Order(ent.Asc(apikey.FieldCreatedAt)).All(ctx)
+	)).Order(ent.Asc(apikey.FieldCreatedAt)).All(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list teacher key reviews", err)
 	}
-	views, err := s.keyViews(ctx, rows)
-	if err != nil {
-		return nil, err
-	}
-	for i := range views {
-		if err := s.populateRouteReadiness(ctx, &views[i]); err != nil {
-			return nil, err
-		}
-	}
-	return views, nil
+	return s.buildAPIKeyViews(ctx, rows, true)
 }
 
 func (s *Service) TeacherKeyReview(ctx context.Context, keyID uuid.UUID) (APIKeyView, error) {
-	view, err := s.keyView(ctx, s.db.APIKey.Query().Where(
+	row, err := withKeyEdges(s.db.APIKey.Query().Where(
 		apikey.IDEQ(keyID),
 		apikey.StatusEQ(apikey.StatusPendingTeacher),
-	))
+	)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return APIKeyView{}, domain.NewError(domain.CodeNotFound, "API key not found")
+	}
+	if err != nil {
+		return APIKeyView{}, domain.WrapError(domain.CodeDependencyUnavailable, "query API key", err)
+	}
+	views, err := s.buildAPIKeyViews(ctx, []*ent.APIKey{row}, true)
 	if err != nil {
 		return APIKeyView{}, err
 	}
-	if err := s.populateRouteReadiness(ctx, &view); err != nil {
-		return APIKeyView{}, err
-	}
-	return view, nil
-}
-
-func (s *Service) populateRouteReadiness(ctx context.Context, view *APIKeyView) error {
-	for i := range view.Models {
-		modelRow, err := s.db.Model.Query().Where(entmodel.ModelIDEQ(view.Models[i].ModelID)).Only(ctx)
-		if err != nil {
-			return domain.WrapError(domain.CodeDependencyUnavailable, "query model route identity", err)
-		}
-		ready, err := s.modelHasActiveRoute(ctx, modelRow.ID)
-		if err != nil {
-			return err
-		}
-		view.Models[i].RouteReady = ready
-	}
-	return nil
+	return views[0], nil
 }
 
 func (s *Service) ReviewKeyAsTeacher(ctx context.Context, teacherID, keyID uuid.UUID, approve bool, comment string, monthly ...int64) error {
@@ -1277,6 +1257,10 @@ func (s *Service) bindingView(ctx context.Context, row *ent.ModelBinding) Bindin
 	if modelRow, err := s.db.Model.Get(ctx, row.ModelID); err == nil {
 		publicModelID = modelRow.ModelID
 	}
+	return bindingViewWithModel(row, publicModelID)
+}
+
+func bindingViewWithModel(row *ent.ModelBinding, publicModelID string) BindingView {
 	return BindingView{
 		ID: row.ID.String(), ModelID: publicModelID, ProviderID: row.ProviderID.String(),
 		UpstreamModelName: row.UpstreamModelName, Adapter: string(row.Adapter),

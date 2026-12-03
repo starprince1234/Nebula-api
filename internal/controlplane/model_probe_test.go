@@ -15,6 +15,11 @@ func TestProbeRequestDefinitions(t *testing.T) {
 		if err := json.Unmarshal(definition.Body, &payload); err != nil || payload["model"] != "upstream-model" {
 			t.Fatalf("invalid %s body: %s", endpoint, definition.Body)
 		}
+		if endpoint == "responses" {
+			if maxOut, ok := payload["max_output_tokens"].(float64); !ok || maxOut < 16 {
+				t.Fatalf("responses max_output_tokens = %v, want >= 16", payload["max_output_tokens"])
+			}
+		}
 	}
 }
 
@@ -84,8 +89,29 @@ func TestPublicAddressRejectsPrivateRanges(t *testing.T) {
 }
 
 func TestProbeTargetDoesNotDuplicateVersionPrefix(t *testing.T) {
-	target, err := probeTarget("https://example.com/v1", "/v1/responses")
-	if err != nil || target != "https://example.com/v1/responses" {
-		t.Fatalf("unexpected target %q, err=%v", target, err)
+	cases := []struct {
+		base, path, want string
+	}{
+		{"https://example.com/v1", "/v1/responses", "https://example.com/v1/responses"},
+		{"https://api.xiaomimimo.com/v1/responses", "/v1/models", "https://api.xiaomimimo.com/v1/models"},
+		{"https://api.xiaomimimo.com/v1/responses", "/v1/responses", "https://api.xiaomimimo.com/v1/responses"},
+		{"https://proxy.example/sub/v1/chat/completions", "/v1/models", "https://proxy.example/sub/v1/models"},
+	}
+	for _, tc := range cases {
+		target, err := probeTarget(tc.base, tc.path)
+		if err != nil || target != tc.want {
+			t.Fatalf("probeTarget(%q, %q) = %q, want %q, err=%v", tc.base, tc.path, target, tc.want, err)
+		}
+	}
+}
+
+func TestValidateBaseURLNormalizesEndpointSuffixes(t *testing.T) {
+	got, err := ValidateBaseURL("https://api.xiaomimimo.com/v1/responses/")
+	if err != nil || got != "https://api.xiaomimimo.com/v1" {
+		t.Fatalf("ValidateBaseURL = %q, err=%v", got, err)
+	}
+	probeGot, err := validateProbeBaseURL("https://api.xiaomimimo.com/v1/responses")
+	if err != nil || probeGot != "https://api.xiaomimimo.com/v1" {
+		t.Fatalf("validateProbeBaseURL = %q, err=%v", probeGot, err)
 	}
 }

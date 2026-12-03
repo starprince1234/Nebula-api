@@ -66,7 +66,7 @@ func buildProbeRequest(endpoint, model string) (probeRequest, error) {
 		payload = map[string]any{"model": model, "messages": []any{map[string]any{"role": "user", "content": "Reply with OK."}}, "max_tokens": 1}
 	case "responses":
 		path = "/v1/responses"
-		payload = map[string]any{"model": model, "input": "Reply with OK.", "max_output_tokens": 1}
+		payload = map[string]any{"model": model, "input": "Reply with OK.", "max_output_tokens": 16}
 	case "messages":
 		path = "/v1/messages"
 		payload = map[string]any{"model": model, "messages": []any{map[string]any{"role": "user", "content": "Reply with OK."}}, "max_tokens": 1}
@@ -277,20 +277,12 @@ func validateProbeBaseURL(value string) (string, error) {
 	if net.ParseIP(parsed.Hostname()) != nil && !isPublicIP(parsed.Hostname()) {
 		return "", domain.NewError(domain.CodeValidation, "probe base URL must target a public address")
 	}
-	return value, nil
+	parsed.Path = domain.NormalizeUpstreamBasePath(parsed.Path)
+	return strings.TrimRight(parsed.String(), "/"), nil
 }
 
 func probeTarget(baseURL, requestPath string) (string, error) {
-	parsed, err := url.Parse(baseURL)
-	if err != nil {
-		return "", err
-	}
-	basePath := strings.TrimRight(parsed.Path, "/")
-	if (strings.HasSuffix(basePath, "/v1") && strings.HasPrefix(requestPath, "/v1/")) || (strings.HasSuffix(basePath, "/v2") && strings.HasPrefix(requestPath, "/v2/")) {
-		requestPath = requestPath[3:]
-	}
-	parsed.Path = strings.TrimRight(basePath, "/") + "/" + strings.TrimLeft(requestPath, "/")
-	return parsed.String(), nil
+	return domain.JoinUpstreamEndpoint(baseURL, requestPath, "")
 }
 
 func (s *Service) ProbeModel(ctx context.Context, input ProbeInput) (ProbeResponse, error) {

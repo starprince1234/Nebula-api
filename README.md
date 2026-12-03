@@ -62,7 +62,7 @@ PostgreSQL 和 Redis 只加入内部 `data` 网络；backend 同时加入 `edge`
 ```text
 cmd/
   migrate/                         显式创建 citext extension 与 Ent schema
-  server/                          服务入口、依赖装配、bootstrap、优雅停机
+  server/                          服务入口、依赖装配、bootstrap、优雅停机（PostgreSQL 50 最大连接 / 25 空闲连接）
 docs/
   API_DOCUMENTATION.md            控制面与网关契约
   DATABASE.md                     表结构与事务规则
@@ -86,7 +86,7 @@ internal/
   api/http/                        Gin 路由、DTO、middleware、响应映射
   controlplane/                    认证及学生/导师/老师业务用例
   dataplane/                       Key 鉴权、binding 选择和协议代理
-  domain/                          领域错误与状态规则
+  domain/                          领域错误、状态规则与上游 URL 归一化
   infrastructure/
     cache/                         Redis 状态与事件
     crypto/                        密码、JWT、HMAC、凭据加密

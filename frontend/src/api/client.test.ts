@@ -28,6 +28,10 @@ describe('API client', () => {
     expect(apiErrorMessage(new APIError('invalid email', 400, 'VALIDATION_ERROR'))).toBe('邮箱格式不正确，请检查后重试')
     expect(apiErrorMessage(new APIError('API key name is already in use', 409, 'RESOURCE_NAME_CONFLICT'))).toBe('Key 名称已存在，请更换名称')
     expect(apiErrorMessage(new APIError('model ID already exists', 409, 'RESOURCE_NAME_CONFLICT'))).toBe('该模型 ID 已存在，请直接配置已有模型')
+    expect(apiErrorMessage(new APIError('requested monthly credits exceed project quota', 400, 'VALIDATION_ERROR'))).toBe('申请月额度不能超过所属项目的月度总额度')
+    expect(apiErrorMessage(new APIError('multiplier change reason is required', 400, 'VALIDATION_ERROR'))).toBe('修改已有模型倍率时必须填写变更原因')
+    expect(apiErrorMessage(new APIError('invalid name', 400, 'VALIDATION_ERROR'))).toBe('名称不能为空或超出长度限制')
+    expect(apiErrorMessage(new APIError('invalid probe base url', 400, 'VALIDATION_ERROR'))).toBe('探测地址格式不正确，请填写有效的 http/https URL')
     expect(apiErrorMessage(new APIError('dependency failure', 503, 'DEPENDENCY_UNAVAILABLE', { operation: 'api_key_approval', state_changed: false }, 'request-123'))).toBe('终审未完成，额度和申请状态均未变更。请联系管理员并提供请求编号 request-123')
   })
 

@@ -42,7 +42,7 @@ func run() error {
 	}
 	defer dbClient.Close()
 	sqlDB.SetMaxOpenConns(50)
-	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetMaxIdleConns(25)
 	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 
 	cacheStore, err := cache.New(cfg.RedisURL, cfg.SSEStreamMaxLength)

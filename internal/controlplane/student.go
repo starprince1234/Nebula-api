@@ -114,9 +114,15 @@ func (s *Service) StudentModels(ctx context.Context, studentID uuid.UUID) ([]Mod
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list student models", err)
 	}
+	routed, err := s.activeRoutedModelIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]ModelView, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, modelView(row))
+		item := modelView(row)
+		item.RouteReady = routed[row.ID]
+		result = append(result, item)
 	}
 	return result, nil
 }
@@ -261,25 +267,13 @@ func normalizeRequestedModels(requested []RequestedModelInput) ([]RequestedModel
 }
 
 func (s *Service) StudentAPIKeys(ctx context.Context, studentID uuid.UUID) ([]APIKeyView, error) {
-	rows, err := s.db.APIKey.Query().
-		Where(apikey.OwnerUserIDEQ(studentID)).
+	rows, err := withKeyEdges(s.db.APIKey.Query().Where(apikey.OwnerUserIDEQ(studentID))).
 		Order(ent.Desc(apikey.FieldCreatedAt)).
 		All(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list API keys", err)
 	}
-	result := make([]APIKeyView, 0, len(rows))
-	for _, row := range rows {
-		view, err := s.keyView(ctx, s.db.APIKey.Query().Where(
-			apikey.IDEQ(row.ID),
-			apikey.OwnerUserIDEQ(studentID),
-		))
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, view)
-	}
-	return result, nil
+	return s.buildAPIKeyViews(ctx, rows, false)
 }
 
 func (s *Service) StudentAPIKey(ctx context.Context, studentID, keyID uuid.UUID) (APIKeyView, error) {

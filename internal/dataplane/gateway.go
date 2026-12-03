@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"github.com/starprince1234/Nebula-api/internal/domain"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/cache"
 	security "github.com/starprince1234/Nebula-api/internal/infrastructure/crypto"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent"
@@ -1553,20 +1554,7 @@ func cloneMIMEHeader(source textproto.MIMEHeader) textproto.MIMEHeader {
 }
 
 func joinUpstreamURL(baseURL, requestPath, rawQuery string) (string, error) {
-	base, err := url.Parse(strings.TrimRight(baseURL, "/"))
-	if err != nil || base.Host == "" {
-		return "", errors.New("invalid provider URL")
-	}
-	suffix := requestPath
-	for _, version := range []string{"/v1beta", "/v2", "/v1"} {
-		if strings.HasSuffix(base.Path, version) && strings.HasPrefix(suffix, version+"/") {
-			suffix = strings.TrimPrefix(suffix, version)
-			break
-		}
-	}
-	base.Path = strings.TrimRight(base.Path, "/") + suffix
-	base.RawQuery = rawQuery
-	return base.String(), nil
+	return domain.JoinUpstreamEndpoint(baseURL, requestPath, rawQuery)
 }
 
 func copyUpstreamResponse(w http.ResponseWriter, response *http.Response) {

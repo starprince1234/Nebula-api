@@ -612,23 +612,34 @@ type StudentUsage struct {
 	Keys  []KeyUsage `json:"keys"`
 }
 
-func (s *Store) StudentUsage(ctx context.Context, userID uuid.UUID, month time.Time) (StudentUsage, error) {
-	if month.Equal(Month(time.Now())) {
-		if err := s.EnsureCurrentBuckets(ctx); err != nil {
-			return StudentUsage{}, err
-		}
+func uuidInClause(start int, ids []uuid.UUID) (string, []any) {
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", start+i)
+		args[i] = id
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT k.id,k.name,k.status,b.quota_milli,b.charged_milli,b.pending_milli FROM api_keys k JOIN api_key_month_credit_buckets b ON b.api_key_id=k.id AND b.month=$2 WHERE k.owner_user_id=$1 AND (k.status IN ('approved','active') OR b.charged_milli>0) ORDER BY k.created_at DESC`, userID, month)
+	return strings.Join(placeholders, ","), args
+}
+
+func (s *Store) StudentUsage(ctx context.Context, userID uuid.UUID, month time.Time) (StudentUsage, error) {
+	query := `SELECT k.id,k.name,k.status,b.quota_milli,b.charged_milli,b.pending_milli FROM api_keys k JOIN api_key_month_credit_buckets b ON b.api_key_id=k.id AND b.month=$2 WHERE k.owner_user_id=$1 AND (k.status IN ('approved','active') OR b.charged_milli>0) ORDER BY k.created_at DESC`
+	if month.Equal(Month(time.Now())) {
+		query = `SELECT k.id,k.name,k.status,COALESCE(b.quota_milli,k.monthly_credit_quota_milli,0),COALESCE(b.charged_milli,0),COALESCE(b.pending_milli,0) FROM api_keys k LEFT JOIN api_key_month_credit_buckets b ON b.api_key_id=k.id AND b.month=$2 WHERE k.owner_user_id=$1 AND (k.status IN ('approved','active') OR COALESCE(b.charged_milli,0)>0) ORDER BY k.created_at DESC`
+	}
+	rows, err := s.db.QueryContext(ctx, query, userID, month)
 	if err != nil {
 		return StudentUsage{}, err
 	}
-	defer rows.Close()
 	result := StudentUsage{Month: month.In(shanghai).Format("2006-01"), Keys: []KeyUsage{}}
+	keyIndexes := make(map[uuid.UUID]int)
+	keyIDs := make([]uuid.UUID, 0)
 	for rows.Next() {
 		var id uuid.UUID
 		var item KeyUsage
 		var q, u, p int64
 		if err := rows.Scan(&id, &item.Name, &item.Status, &q, &u, &p); err != nil {
+			rows.Close()
 			return result, err
 		}
 		item.ID = id.String()
@@ -641,25 +652,40 @@ func (s *Store) StudentUsage(ctx context.Context, userID uuid.UUID, month time.T
 		} else {
 			item.Overage = "0.000"
 		}
-		mr, err := s.db.QueryContext(ctx, `SELECT c.model_id,m.model_id,c.model_name,c.charged_milli,c.charged_count+c.zero_cost_count FROM monthly_usage_cube c JOIN models m ON m.id=c.model_id WHERE c.api_key_id=$1 AND c.month=$2 ORDER BY c.charged_milli DESC,c.model_name`, id, month)
-		if err != nil {
-			return result, err
-		}
-		for mr.Next() {
-			var sl UsageSlice
-			var credits int64
-			var internalID uuid.UUID
-			if err := mr.Scan(&internalID, &sl.ID, &sl.Name, &credits, &sl.Calls); err != nil {
-				mr.Close()
-				return result, err
-			}
-			sl.Credits = domain.FormatCredits(credits)
-			item.Models = append(item.Models, sl)
-		}
-		mr.Close()
+		keyIndexes[id] = len(result.Keys)
+		keyIDs = append(keyIDs, id)
 		result.Keys = append(result.Keys, item)
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return result, err
+	}
+	if err := rows.Close(); err != nil {
+		return result, err
+	}
+	if len(keyIDs) == 0 {
+		return result, nil
+	}
+	placeholders, inArgs := uuidInClause(2, keyIDs)
+	args := append([]any{month}, inArgs...)
+	mr, err := s.db.QueryContext(ctx, `SELECT c.api_key_id,c.model_id,m.model_id,c.model_name,c.charged_milli,c.charged_count+c.zero_cost_count FROM monthly_usage_cube c JOIN models m ON m.id=c.model_id WHERE c.month=$1 AND c.api_key_id IN (`+placeholders+`) ORDER BY c.charged_milli DESC,c.model_name`, args...)
+	if err != nil {
+		return result, err
+	}
+	defer mr.Close()
+	for mr.Next() {
+		var keyID, internalID uuid.UUID
+		var sl UsageSlice
+		var credits int64
+		if err := mr.Scan(&keyID, &internalID, &sl.ID, &sl.Name, &credits, &sl.Calls); err != nil {
+			return result, err
+		}
+		sl.Credits = domain.FormatCredits(credits)
+		if idx, ok := keyIndexes[keyID]; ok {
+			result.Keys[idx].Models = append(result.Keys[idx].Models, sl)
+		}
+	}
+	return result, mr.Err()
 }
 
 type ProjectUsage struct {
@@ -693,15 +719,15 @@ type KeyMemberUsage struct {
 }
 
 func (s *Store) ProjectUsage(ctx context.Context, projectID uuid.UUID, month time.Time) (ProjectUsage, error) {
-	if month.Equal(Month(time.Now())) {
-		if err := s.EnsureCurrentBuckets(ctx); err != nil {
-			return ProjectUsage{}, err
-		}
-	}
+	currentMonth := month.Equal(Month(time.Now()))
 	var v ProjectUsage
 	v.Members, v.Models, v.FreeModels = []MemberUsage{}, []UsageSlice{}, []UsageSlice{}
 	var q, a, c, p int64
-	err := s.db.QueryRowContext(ctx, `SELECT p.name,b.quota_milli,b.allocated_milli,b.charged_milli,b.pending_milli FROM projects p JOIN project_month_credit_buckets b ON b.project_id=p.id AND b.month=$2 WHERE p.id=$1`, projectID, month).Scan(&v.ProjectName, &q, &a, &c, &p)
+	headerQuery := `SELECT p.name,b.quota_milli,b.allocated_milli,b.charged_milli,b.pending_milli FROM projects p JOIN project_month_credit_buckets b ON b.project_id=p.id AND b.month=$2 WHERE p.id=$1`
+	if currentMonth {
+		headerQuery = `SELECT p.name,COALESCE(b.quota_milli,p.monthly_credit_quota_milli),COALESCE(b.allocated_milli,COALESCE((SELECT sum(k.monthly_credit_quota_milli) FROM api_keys k WHERE k.project_id=p.id AND k.status IN ('approved','active')),0)),COALESCE(b.charged_milli,0),COALESCE(b.pending_milli,0) FROM projects p LEFT JOIN project_month_credit_buckets b ON b.project_id=p.id AND b.month=$2 WHERE p.id=$1`
+	}
+	err := s.db.QueryRowContext(ctx, headerQuery, projectID, month).Scan(&v.ProjectName, &q, &a, &c, &p)
 	if err != nil {
 		return v, err
 	}
@@ -716,6 +742,7 @@ func (s *Store) ProjectUsage(ctx context.Context, projectID uuid.UUID, month tim
 		available = 0
 	}
 	v.Available = domain.FormatCredits(available)
+
 	rows, err := s.db.QueryContext(ctx, `SELECT u.id,u.name,COALESCE(sum(c.charged_milli),0) FROM users u JOIN api_keys k ON k.owner_user_id=u.id AND k.project_id=$1 LEFT JOIN monthly_usage_cube c ON c.api_key_id=k.id AND c.month=$2 WHERE k.status IN ('approved','active') OR c.id IS NOT NULL GROUP BY u.id,u.name ORDER BY u.name`, projectID, month)
 	if err != nil {
 		return v, err
@@ -726,57 +753,13 @@ func (s *Store) ProjectUsage(ctx context.Context, projectID uuid.UUID, month tim
 		var m MemberUsage
 		var credit int64
 		if err := rows.Scan(&uid, &m.UserName, &credit); err != nil {
+			rows.Close()
 			return v, err
 		}
 		m.UserID = uid.String()
 		m.Credits = domain.FormatCredits(credit)
 		m.Keys = []KeyMemberUsage{}
 		m.FreeModels = []UsageSlice{}
-		kr, err := s.db.QueryContext(ctx, `SELECT k.id,k.name,k.status,b.quota_milli,b.charged_milli FROM api_keys k JOIN api_key_month_credit_buckets b ON b.api_key_id=k.id AND b.month=$3 WHERE k.project_id=$1 AND k.owner_user_id=$2 AND (k.status IN ('approved','active') OR b.charged_milli>0 OR EXISTS(SELECT 1 FROM monthly_usage_cube c WHERE c.api_key_id=k.id AND c.month=$3)) ORDER BY k.name`, projectID, uid, month)
-		if err != nil {
-			return v, err
-		}
-		for kr.Next() {
-			var kid uuid.UUID
-			var ki KeyMemberUsage
-			var kq, ku int64
-			if err := kr.Scan(&kid, &ki.Name, &ki.Status, &kq, &ku); err != nil {
-				kr.Close()
-				return v, err
-			}
-			ki.ID = kid.String()
-			ki.Models = []UsageSlice{}
-			ki.Quota = domain.FormatCredits(kq)
-			ki.Used = domain.FormatCredits(ku)
-			if ki.Status == "revoked" {
-				ki.Allocation = ki.Used
-			} else {
-				ki.Allocation = ki.Quota
-			}
-			modelRows, err := s.db.QueryContext(ctx, `SELECT m.model_id,m.display_name FROM api_key_models km JOIN models m ON m.id=km.model_id WHERE km.api_key_id=$1 ORDER BY m.display_name,m.id`, kid)
-			if err != nil {
-				kr.Close()
-				return v, err
-			}
-			for modelRows.Next() {
-				var modelID string
-				var modelName string
-				if err := modelRows.Scan(&modelID, &modelName); err != nil {
-					modelRows.Close()
-					kr.Close()
-					return v, err
-				}
-				ki.Models = append(ki.Models, UsageSlice{ID: modelID, Name: modelName, Credits: "0.000"})
-			}
-			if err := modelRows.Err(); err != nil {
-				modelRows.Close()
-				kr.Close()
-				return v, err
-			}
-			modelRows.Close()
-			m.Keys = append(m.Keys, ki)
-		}
-		kr.Close()
 		memberIndexes[uid] = len(v.Members)
 		v.Members = append(v.Members, m)
 	}
@@ -787,6 +770,81 @@ func (s *Store) ProjectUsage(ctx context.Context, projectID uuid.UUID, month tim
 	if err := rows.Close(); err != nil {
 		return v, err
 	}
+
+	if len(memberIndexes) > 0 {
+		keyQuery := `SELECT k.id,k.owner_user_id,k.name,k.status,b.quota_milli,b.charged_milli FROM api_keys k JOIN api_key_month_credit_buckets b ON b.api_key_id=k.id AND b.month=$2 WHERE k.project_id=$1 AND (k.status IN ('approved','active') OR b.charged_milli>0 OR EXISTS(SELECT 1 FROM monthly_usage_cube c WHERE c.api_key_id=k.id AND c.month=$2)) ORDER BY k.name`
+		if currentMonth {
+			keyQuery = `SELECT k.id,k.owner_user_id,k.name,k.status,COALESCE(b.quota_milli,k.monthly_credit_quota_milli,0),COALESCE(b.charged_milli,0) FROM api_keys k LEFT JOIN api_key_month_credit_buckets b ON b.api_key_id=k.id AND b.month=$2 WHERE k.project_id=$1 AND (k.status IN ('approved','active') OR COALESCE(b.charged_milli,0)>0 OR EXISTS(SELECT 1 FROM monthly_usage_cube c WHERE c.api_key_id=k.id AND c.month=$2)) ORDER BY k.name`
+		}
+		kr, err := s.db.QueryContext(ctx, keyQuery, projectID, month)
+		if err != nil {
+			return v, err
+		}
+		type keyPosition struct{ memberIdx, keyIdx int }
+		keyPositions := make(map[uuid.UUID]keyPosition)
+		keyIDs := make([]uuid.UUID, 0)
+		for kr.Next() {
+			var kid, uid uuid.UUID
+			var ki KeyMemberUsage
+			var kq, ku int64
+			if err := kr.Scan(&kid, &uid, &ki.Name, &ki.Status, &kq, &ku); err != nil {
+				kr.Close()
+				return v, err
+			}
+			memberIdx, ok := memberIndexes[uid]
+			if !ok {
+				continue
+			}
+			ki.ID = kid.String()
+			ki.Models = []UsageSlice{}
+			ki.Quota = domain.FormatCredits(kq)
+			ki.Used = domain.FormatCredits(ku)
+			if ki.Status == "revoked" {
+				ki.Allocation = ki.Used
+			} else {
+				ki.Allocation = ki.Quota
+			}
+			keyPositions[kid] = keyPosition{memberIdx: memberIdx, keyIdx: len(v.Members[memberIdx].Keys)}
+			keyIDs = append(keyIDs, kid)
+			v.Members[memberIdx].Keys = append(v.Members[memberIdx].Keys, ki)
+		}
+		if err := kr.Err(); err != nil {
+			kr.Close()
+			return v, err
+		}
+		if err := kr.Close(); err != nil {
+			return v, err
+		}
+		if len(keyIDs) > 0 {
+			placeholders, args := uuidInClause(1, keyIDs)
+			modelRows, err := s.db.QueryContext(ctx, `SELECT km.api_key_id,m.model_id,m.display_name FROM api_key_models km JOIN models m ON m.id=km.model_id WHERE km.api_key_id IN (`+placeholders+`) ORDER BY m.display_name,m.id`, args...)
+			if err != nil {
+				return v, err
+			}
+			for modelRows.Next() {
+				var kid uuid.UUID
+				var modelID, modelName string
+				if err := modelRows.Scan(&kid, &modelID, &modelName); err != nil {
+					modelRows.Close()
+					return v, err
+				}
+				if pos, ok := keyPositions[kid]; ok {
+					v.Members[pos.memberIdx].Keys[pos.keyIdx].Models = append(
+						v.Members[pos.memberIdx].Keys[pos.keyIdx].Models,
+						UsageSlice{ID: modelID, Name: modelName, Credits: "0.000"},
+					)
+				}
+			}
+			if err := modelRows.Err(); err != nil {
+				modelRows.Close()
+				return v, err
+			}
+			if err := modelRows.Close(); err != nil {
+				return v, err
+			}
+		}
+	}
+
 	fr, err := s.db.QueryContext(ctx, `SELECT c.user_id,m.model_id,c.model_name,sum(c.zero_cost_count) FROM monthly_usage_cube c JOIN models m ON m.id=c.model_id WHERE c.project_id=$1 AND c.month=$2 AND c.zero_cost_count>0 GROUP BY c.user_id,m.model_id,c.model_name HAVING sum(c.zero_cost_count)>0 ORDER BY c.user_id,sum(c.zero_cost_count) DESC,c.model_name`, projectID, month)
 	if err != nil {
 		return v, err
@@ -830,7 +888,103 @@ func (s *Store) ProjectUsage(ctx context.Context, projectID uuid.UUID, month tim
 			v.Models = append(v.Models, item)
 		}
 	}
-	return v, nil
+	return v, mr.Err()
+}
+
+// ProjectSpendSummaries returns batch monthly spend summaries for the requested projects without full-table writes.
+func (s *Store) ProjectSpendSummaries(ctx context.Context, projectIDs []uuid.UUID, month time.Time) ([]ProjectUsage, error) {
+	if len(projectIDs) == 0 {
+		return []ProjectUsage{}, nil
+	}
+	currentMonth := month.Equal(Month(time.Now()))
+	placeholders, inArgs := uuidInClause(2, projectIDs)
+	args := append([]any{month}, inArgs...)
+	headerQuery := `SELECT p.id,p.name,b.quota_milli,b.allocated_milli,b.charged_milli,b.pending_milli FROM projects p JOIN project_month_credit_buckets b ON b.project_id=p.id AND b.month=$1 WHERE p.id IN (` + placeholders + `) ORDER BY p.name`
+	if currentMonth {
+		headerQuery = `SELECT p.id,p.name,COALESCE(b.quota_milli,p.monthly_credit_quota_milli),COALESCE(b.allocated_milli,COALESCE(ka.allocated_milli,0)),COALESCE(b.charged_milli,0),COALESCE(b.pending_milli,0) FROM projects p LEFT JOIN project_month_credit_buckets b ON b.project_id=p.id AND b.month=$1 LEFT JOIN (SELECT project_id,COALESCE(sum(monthly_credit_quota_milli),0) AS allocated_milli FROM api_keys WHERE status IN ('approved','active') GROUP BY project_id) ka ON ka.project_id=p.id WHERE p.id IN (` + placeholders + `) ORDER BY p.name`
+	}
+	rows, err := s.db.QueryContext(ctx, headerQuery, args...)
+	if err != nil {
+		return nil, err
+	}
+	monthText := month.In(shanghai).Format("2006-01")
+	result := make([]ProjectUsage, 0, len(projectIDs))
+	indexes := make(map[uuid.UUID]int, len(projectIDs))
+	for rows.Next() {
+		var pid uuid.UUID
+		var name string
+		var q, a, c, p int64
+		if err := rows.Scan(&pid, &name, &q, &a, &c, &p); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		available := q - a
+		if available < 0 {
+			available = 0
+		}
+		indexes[pid] = len(result)
+		result = append(result, ProjectUsage{
+			Month:       monthText,
+			ProjectID:   pid.String(),
+			ProjectName: name,
+			Quota:       domain.FormatCredits(q),
+			Allocated:   domain.FormatCredits(a),
+			Charged:     domain.FormatCredits(c),
+			Pending:     domain.FormatCredits(p),
+			Available:   domain.FormatCredits(available),
+			Models:      []UsageSlice{},
+			FreeModels:  []UsageSlice{},
+		})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if len(result) == 0 {
+		return result, nil
+	}
+	mr, err := s.db.QueryContext(ctx, `SELECT c.project_id,m.model_id,c.model_name,sum(c.charged_milli),sum(c.charged_count),sum(c.zero_cost_count) FROM monthly_usage_cube c JOIN models m ON m.id=c.model_id WHERE c.month=$1 AND c.project_id IN (`+placeholders+`) GROUP BY c.project_id,m.model_id,c.model_name ORDER BY sum(c.charged_milli) DESC,c.model_name`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer mr.Close()
+	for mr.Next() {
+		var pid uuid.UUID
+		var modelID, modelName string
+		var credits, chargedCalls, zeroCalls int64
+		if err := mr.Scan(&pid, &modelID, &modelName, &credits, &chargedCalls, &zeroCalls); err != nil {
+			return nil, err
+		}
+		idx, ok := indexes[pid]
+		if !ok {
+			continue
+		}
+		if credits > 0 {
+			result[idx].Models = append(result[idx].Models, UsageSlice{
+				ID: modelID, Name: modelName, Credits: domain.FormatCredits(credits), Calls: chargedCalls,
+			})
+		}
+		if zeroCalls > 0 {
+			result[idx].FreeModels = append(result[idx].FreeModels, UsageSlice{
+				ID: modelID, Name: modelName, Credits: "0.000", Calls: zeroCalls,
+			})
+		}
+	}
+	if err := mr.Err(); err != nil {
+		return nil, err
+	}
+	for i := range result {
+		sort.Slice(result[i].FreeModels, func(a, b int) bool {
+			if result[i].FreeModels[a].Calls == result[i].FreeModels[b].Calls {
+				return result[i].FreeModels[a].Name < result[i].FreeModels[b].Name
+			}
+			return result[i].FreeModels[a].Calls > result[i].FreeModels[b].Calls
+		})
+	}
+	return result, nil
 }
 
 func summarizeMemberFreeModels(members []MemberUsage) []UsageSlice {

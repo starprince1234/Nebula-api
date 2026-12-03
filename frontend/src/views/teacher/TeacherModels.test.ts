@@ -74,4 +74,45 @@ describe('TeacherModels', () => {
     expect(dialogs).toHaveLength(2)
     expect(dialogs.some(dialog => dialog.attributes('aria-label') === '新增 Binding')).toBe(true)
   })
+
+  it('keeps probe dialog open and renders probe error inside the dialog when endpoints fail', async () => {
+    vi.mocked(teacherAPI.probeModel).mockResolvedValue({
+      results: [
+        { endpoint: 'models', path: '/v1/models', http_status: 400, duration_ms: 10, truncated: false, error: 'upstream returned HTTP 400', limits: {} },
+        { endpoint: 'responses', path: '/v1/responses', http_status: 400, duration_ms: 15, truncated: false, error: 'upstream returned HTTP 400', limits: {} },
+      ],
+      configuration: {},
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('button.button.primary').trigger('click')
+    const textInputs = wrapper.findAll('input').filter(input => input.attributes('type') !== 'checkbox')
+    await textInputs[1].setValue('mimo-v2.6-flash')
+    await textInputs[2].setValue('MiMo')
+    await wrapper.findAll('button').find(button => button.text().includes('基础配置'))!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '是，开始一键填充')!.trigger('click')
+    const probeDialog = wrapper.findAll('[role="dialog"]').find(dialog => dialog.attributes('aria-label') === '一键配置')!
+    await probeDialog.find('select').setValue('provider-1')
+    await probeDialog.find('form').trigger('submit')
+    await flushPromises()
+    const remaining = wrapper.findAll('[role="dialog"]').find(dialog => dialog.attributes('aria-label') === '一键配置')
+    expect(remaining).toBeDefined()
+    expect(remaining!.text()).toContain('测试失败')
+    expect(remaining!.text()).toContain('/v1/models (HTTP 400)')
+  })
+
+  it('renders saveBase validation errors inside the wizard dialog', async () => {
+    const { APIError } = await import('../../api/client')
+    vi.mocked(teacherAPI.updateModel).mockRejectedValue(new APIError('multiplier change reason is required', 400, 'VALIDATION_ERROR'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '配置')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text().includes('基础配置'))!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '否，采用默认值')!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '保存基础配置')!.trigger('click')
+    await flushPromises()
+    const wizard = wrapper.findAll('[role="dialog"]').find(dialog => dialog.attributes('aria-label') === 'M1')!
+    expect(wizard.text()).toContain('修改已有模型倍率时必须填写变更原因')
+  })
 })

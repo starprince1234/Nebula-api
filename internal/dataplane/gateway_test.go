@@ -56,12 +56,23 @@ func TestSupportedRoutesExcludeLegacyAliases(t *testing.T) {
 
 func TestJoinUpstreamURL(t *testing.T) {
 	t.Parallel()
-	got, err := joinUpstreamURL("https://provider.example/v1", "/v1/responses", "trace=1")
-	if err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		base, path, query, want string
+	}{
+		{"https://provider.example/v1", "/v1/responses", "trace=1", "https://provider.example/v1/responses?trace=1"},
+		{"https://api.xiaomimimo.com/v1/responses", "/v1/responses", "", "https://api.xiaomimimo.com/v1/responses"},
+		{"https://api.xiaomimimo.com/v1/responses", "/v1/chat/completions", "", "https://api.xiaomimimo.com/v1/chat/completions"},
+		{"https://proxy.example/custom/v1/chat/completions", "/v1/responses", "a=1", "https://proxy.example/custom/v1/responses?a=1"},
+		{"https://api.example.com", "/v1/responses", "", "https://api.example.com/v1/responses"},
 	}
-	if got != "https://provider.example/v1/responses?trace=1" {
-		t.Fatalf("unexpected upstream URL %q", got)
+	for _, tc := range cases {
+		got, err := joinUpstreamURL(tc.base, tc.path, tc.query)
+		if err != nil {
+			t.Fatalf("joinUpstreamURL(%q, %q) failed: %v", tc.base, tc.path, err)
+		}
+		if got != tc.want {
+			t.Fatalf("joinUpstreamURL(%q, %q) = %q, want %q", tc.base, tc.path, got, tc.want)
+		}
 	}
 }
 

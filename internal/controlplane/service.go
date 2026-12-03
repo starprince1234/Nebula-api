@@ -17,8 +17,11 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikey"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/modelbinding"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/project"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/projectmember"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/provider"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/user"
 	inframail "github.com/starprince1234/Nebula-api/internal/infrastructure/mail"
 	"github.com/starprince1234/Nebula-api/internal/usage"
 )
@@ -94,7 +97,8 @@ func ValidateBaseURL(value string) (string, error) {
 	if parsed.Scheme != "https" && parsed.Scheme != "http" {
 		return "", domain.NewError(domain.CodeValidation, "provider base URL must use http or https")
 	}
-	return value, nil
+	parsed.Path = domain.NormalizeUpstreamBasePath(parsed.Path)
+	return strings.TrimRight(parsed.String(), "/"), nil
 }
 
 func UUID(value string) (uuid.UUID, error) {
@@ -105,8 +109,8 @@ func UUID(value string) (uuid.UUID, error) {
 	return id, nil
 }
 
-func (s *Service) keyView(ctx context.Context, query *ent.APIKeyQuery) (APIKeyView, error) {
-	key, err := query.
+func withKeyEdges(query *ent.APIKeyQuery) *ent.APIKeyQuery {
+	return query.
 		WithOwner().
 		WithProject(func(projectQuery *ent.ProjectQuery) {
 			projectQuery.WithOrganization()
@@ -116,18 +120,91 @@ func (s *Service) keyView(ctx context.Context, query *ent.APIKeyQuery) (APIKeyVi
 		}).
 		WithAudits(func(auditQuery *ent.APIKeyAuditQuery) {
 			auditQuery.Order(ent.Asc(apikeyaudit.FieldCreatedAt)).WithActor()
-		}).
-		Only(ctx)
+		})
+}
+
+func (s *Service) activeRoutedModelIDs(ctx context.Context) (map[uuid.UUID]bool, error) {
+	bindings, err := s.db.ModelBinding.Query().Where(
+		modelbinding.StatusEQ(modelbinding.StatusActive),
+		modelbinding.HasProviderWith(provider.StatusEQ(provider.StatusActive)),
+	).All(ctx)
+	if err != nil {
+		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "query active model routes", err)
+	}
+	routed := make(map[uuid.UUID]bool, len(bindings))
+	for _, binding := range bindings {
+		routed[binding.ModelID] = true
+	}
+	return routed, nil
+}
+
+func (s *Service) projectsWithActiveMentor(ctx context.Context, projectIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	mentors := make(map[uuid.UUID]bool)
+	if len(projectIDs) == 0 {
+		return mentors, nil
+	}
+	members, err := s.db.ProjectMember.Query().Where(
+		projectmember.ProjectIDIn(projectIDs...),
+		projectmember.HasUserWith(
+			user.RoleEQ(user.RoleMentor),
+			user.StatusEQ(user.StatusActive),
+		),
+	).All(ctx)
+	if err != nil {
+		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "query project mentors", err)
+	}
+	for _, member := range members {
+		mentors[member.ProjectID] = true
+	}
+	return mentors, nil
+}
+
+func (s *Service) keyView(ctx context.Context, query *ent.APIKeyQuery) (APIKeyView, error) {
+	key, err := withKeyEdges(query).Only(ctx)
 	if ent.IsNotFound(err) {
 		return APIKeyView{}, domain.NewError(domain.CodeNotFound, "API key not found")
 	}
 	if err != nil {
 		return APIKeyView{}, domain.WrapError(domain.CodeDependencyUnavailable, "query API key", err)
 	}
-	return makeAPIKeyView(key), nil
+	views, err := s.buildAPIKeyViews(ctx, []*ent.APIKey{key}, false)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	return views[0], nil
 }
 
-func makeAPIKeyView(key *ent.APIKey) APIKeyView {
+func (s *Service) buildAPIKeyViews(ctx context.Context, keys []*ent.APIKey, includeRouteReadiness bool) ([]APIKeyView, error) {
+	if len(keys) == 0 {
+		return []APIKeyView{}, nil
+	}
+	projectIDs := make([]uuid.UUID, 0, len(keys))
+	seenProjects := make(map[uuid.UUID]struct{}, len(keys))
+	for _, key := range keys {
+		if _, exists := seenProjects[key.ProjectID]; !exists {
+			seenProjects[key.ProjectID] = struct{}{}
+			projectIDs = append(projectIDs, key.ProjectID)
+		}
+	}
+	mentorProjects, err := s.projectsWithActiveMentor(ctx, projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	var routedModels map[uuid.UUID]bool
+	if includeRouteReadiness {
+		routedModels, err = s.activeRoutedModelIDs(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	views := make([]APIKeyView, 0, len(keys))
+	for _, key := range keys {
+		views = append(views, makeAPIKeyView(key, mentorProjects[key.ProjectID], routedModels))
+	}
+	return views, nil
+}
+
+func makeAPIKeyView(key *ent.APIKey, projectHasMentor bool, routedModels map[uuid.UUID]bool) APIKeyView {
 	view := APIKeyView{
 		ID: key.ID.String(), Name: key.Name, Status: string(key.Status),
 		KeyPrefix: key.KeyPrefix, ClaimedAt: key.ClaimedAt,
@@ -146,14 +223,18 @@ func makeAPIKeyView(key *ent.APIKey) APIKeyView {
 		view.Applicant = userView(key.Edges.Owner)
 	}
 	if key.Edges.Project != nil {
-		view.Project = projectView(key.Edges.Project, false)
+		view.Project = projectView(key.Edges.Project, projectHasMentor)
 		if key.Edges.Project.Edges.Organization != nil {
 			view.Organization = organizationView(key.Edges.Project.Edges.Organization)
 		}
 	}
 	for _, link := range key.Edges.Models {
 		if link.Edges.Model != nil {
-			view.Models = append(view.Models, modelView(link.Edges.Model))
+			mv := modelView(link.Edges.Model)
+			if routedModels != nil {
+				mv.RouteReady = routedModels[link.Edges.Model.ID]
+			}
+			view.Models = append(view.Models, mv)
 		}
 	}
 	for _, audit := range key.Edges.Audits {
@@ -263,24 +344,32 @@ func (s *Service) UpdateMentorKeyQuota(ctx context.Context, mentorID, keyID uuid
 }
 
 func (s *Service) TeacherProjectSpend(ctx context.Context, month time.Time, organizationID, query string) ([]usage.ProjectUsage, error) {
-	projects, err := s.db.Project.Query().WithOrganization().Order(ent.Asc(project.FieldName)).All(ctx)
+	q := s.db.Project.Query().Order(ent.Asc(project.FieldName))
+	if organizationID != "" {
+		orgID, err := UUID(organizationID)
+		if err != nil {
+			return nil, err
+		}
+		q.Where(project.OrganizationIDEQ(orgID))
+	}
+	projects, err := q.All(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list project spend", err)
 	}
-	result := make([]usage.ProjectUsage, 0, len(projects))
+	projectIDs := make([]uuid.UUID, 0, len(projects))
+	lowerQuery := strings.ToLower(strings.TrimSpace(query))
 	for _, p := range projects {
-		if organizationID != "" && p.OrganizationID.String() != organizationID {
+		if lowerQuery != "" && !strings.Contains(strings.ToLower(p.Name), lowerQuery) {
 			continue
 		}
-		if query != "" && !strings.Contains(strings.ToLower(p.Name), strings.ToLower(query)) {
-			continue
-		}
-		item, err := s.usage.ProjectUsage(ctx, p.ID, month)
-		if err != nil {
-			continue
-		}
-		item.Members = nil
-		result = append(result, item)
+		projectIDs = append(projectIDs, p.ID)
+	}
+	if len(projectIDs) == 0 {
+		return []usage.ProjectUsage{}, nil
+	}
+	result, err := s.usage.ProjectSpendSummaries(ctx, projectIDs, month)
+	if err != nil {
+		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "query project spend", err)
 	}
 	return result, nil
 }

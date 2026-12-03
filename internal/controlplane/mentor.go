@@ -176,14 +176,14 @@ func (s *Service) MentorKeyReviews(ctx context.Context, mentorID uuid.UUID) ([]A
 	if len(projectIDs) == 0 {
 		return []APIKeyView{}, nil
 	}
-	rows, err := s.db.APIKey.Query().Where(
+	rows, err := withKeyEdges(s.db.APIKey.Query().Where(
 		apikey.ProjectIDIn(projectIDs...),
 		apikey.StatusEQ(apikey.StatusPendingMentor),
-	).Order(ent.Asc(apikey.FieldCreatedAt)).All(ctx)
+	)).Order(ent.Asc(apikey.FieldCreatedAt)).All(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list mentor key reviews", err)
 	}
-	return s.keyViews(ctx, rows)
+	return s.buildAPIKeyViews(ctx, rows, false)
 }
 
 func (s *Service) MentorKeyReview(ctx context.Context, mentorID, keyID uuid.UUID) (APIKeyView, error) {
@@ -290,14 +290,14 @@ func (s *Service) MentorActiveKeys(ctx context.Context, mentorID, projectID uuid
 	if !responsible {
 		return nil, domain.NewError(domain.CodeNotFound, "project not found")
 	}
-	rows, err := s.db.APIKey.Query().Where(
+	rows, err := withKeyEdges(s.db.APIKey.Query().Where(
 		apikey.ProjectIDEQ(projectID),
 		apikey.StatusEQ(apikey.StatusActive),
-	).Order(ent.Desc(apikey.FieldCreatedAt)).All(ctx)
+	)).Order(ent.Desc(apikey.FieldCreatedAt)).All(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list active API keys", err)
 	}
-	return s.keyViews(ctx, rows)
+	return s.buildAPIKeyViews(ctx, rows, false)
 }
 
 func (s *Service) RevokeKeyAsMentor(ctx context.Context, mentorID, keyID uuid.UUID, comment string) error {
@@ -328,18 +328,6 @@ func (s *Service) mentorProjectIDs(ctx context.Context, mentorID uuid.UUID) ([]u
 	result := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, row.ProjectID)
-	}
-	return result, nil
-}
-
-func (s *Service) keyViews(ctx context.Context, rows []*ent.APIKey) ([]APIKeyView, error) {
-	result := make([]APIKeyView, 0, len(rows))
-	for _, row := range rows {
-		view, err := s.keyView(ctx, s.db.APIKey.Query().Where(apikey.IDEQ(row.ID)))
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, view)
 	}
 	return result, nil
 }

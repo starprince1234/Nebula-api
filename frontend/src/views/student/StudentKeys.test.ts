@@ -7,3 +7,22 @@ vi.mock('../../api/student',()=>({studentAPI:{organizations:vi.fn().mockResolved
 describe('StudentKeys',()=>{it('shows common models and the simplified new-model form',async()=>{const wrapper=mount(StudentKeys,{global:{stubs:{LoadingRegion:{template:'<div><slot/></div>'},AppDialog:{props:['open','title'],template:'<div v-if="open"><slot/></div>'},StatusProgress:true,StatusBadge:true}}});await flushPromises();expect(wrapper.text()).toContain('Common Model');await wrapper.findAll('button').find(button=>button.text()==='申请新模型')!.trigger('click');expect(wrapper.text()).toContain('模型名称（选填）');expect(wrapper.text()).not.toContain('输入模态')})})
 
 describe('model marketplace dialog',()=>{it('stays closed when focus returns to the search input',async()=>{const wrapper=mount(StudentKeys,{global:{stubs:{LoadingRegion:{template:'<div><slot/></div>'},AppDialog:{props:['open','title'],emits:['update:open'],template:'<div v-if="open" :data-title="title"><button class="stub-close" @click="$emit(\'update:open\',false)">关闭</button><slot/></div>'},StatusProgress:true,StatusBadge:true}}});await flushPromises();const selects=wrapper.findAll('select');await selects[0].setValue('org');await flushPromises();await selects[1].setValue('project');const search=wrapper.get('input[placeholder="搜索模型"]');await search.trigger('click');expect(wrapper.find('[data-title="选择模型广场模型"]').exists()).toBe(true);await wrapper.get('.stub-close').trigger('click');await search.trigger('focus');expect(wrapper.find('[data-title="选择模型广场模型"]').exists()).toBe(false)})})
+
+describe('project mentor hint and credit clamping', () => {
+  it('clamps default requested_monthly_credits to project quota and marks mentorless projects', async () => {
+    const { studentAPI } = await import('../../api/student')
+    vi.mocked(studentAPI.projects).mockResolvedValueOnce([
+      { id: 'p-no-mentor', organization_id: 'org', name: 'No Mentor Project', status: 'active', has_mentor: false, monthly_credit_quota: '500.000' },
+      { id: 'project', organization_id: 'org', name: 'Project', status: 'active', has_mentor: true, monthly_credit_quota: '100.000' },
+    ])
+    const wrapper = mount(StudentKeys, { global: { stubs: { LoadingRegion: { template: '<div><slot/></div>' }, AppDialog: { props: ['open', 'title'], template: '<div v-if="open"><slot/></div>' }, StatusProgress: true, StatusBadge: true } } })
+    await flushPromises()
+    const selects = wrapper.findAll('select')
+    await selects[0].setValue('org')
+    await flushPromises()
+    expect(wrapper.text()).toContain('暂无导师，暂不可选')
+    await selects[1].setValue('project')
+    const creditInput = wrapper.find('input[inputmode="decimal"]').element as HTMLInputElement
+    expect(creditInput.value).toBe('100.000')
+  })
+})
