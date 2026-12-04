@@ -36,29 +36,29 @@
 
 | 用户需求 ID | 用户需求摘要 | 系统需求 ID | 概要/详细设计项 | 系统测试用例 ID | 验收状态 |
 | --- | --- | --- | --- | --- | --- |
-| `API-USR-0001` | 人员管理：学生/导师邮箱验证码注册与老师初始化 | `API-SRS-1.1.0` | `CSCI-1`, `CSCI-2`, `CSCI-4`, `FR-01` | `API_TEST1.1`, `API_TEST1.2`, `API_TEST2.4` | 通过 |
-| `API-USR-0002` | 人员管理：老师邀请与一次性令牌激活 | `API-SRS-1.2.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-01` | `API_TEST2.3` | 通过 |
-| `API-USR-0003` | 人员管理：账号启用/停用、会话即时吊销与全链路权限状态校验 | `API-SRS-1.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-01` | `API_TEST2.1`, `API_TEST2.2`, `API_TEST2.6`, `API_TEST2.7`, `API_TEST2.8` | 通过 |
-| `API-USR-0004` | 组织与项目：组织和项目创建、状态管理与月度额度配置 | `API-SRS-2.1.0` | `CSCI-1`, `CSCI-3`, `FR-02` | `API_TEST3.1`, `API_TEST3.2` | 通过 |
-| `API-USR-0005` | 模型治理：项目可用模型白名单与学生模型广场可见性控制 | `API-SRS-2.2.0` | `CSCI-1`, `CSCI-3`, `FR-02` | `API_TEST3.3`, `API_TEST3.4` | 通过 |
-| `API-USR-0006` | 成员管理：组织/项目成员 `active`/`inactive` 状态、导师入驻与终审幂等加入 | `API-SRS-2.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-02` | `API_TEST3.1`, `API_TEST3.2`, `API_TEST3.5`, `API_TEST5.2` | 通过 |
-| `API-USR-0007` | 资源联动：组织/项目/供应商/模型/Binding/Key 启停状态与网关实时联动 | `API-SRS-2.4.0` | `CSCI-1`, `CSCI-3`, `FR-02`, `FR-05` | `API_TEST3.5`, `API_TEST4.1`, `API_TEST6.5` | 通过 |
-| `API-USR-0008` | 资源配置：供应商与模型配置、URL 归一化、一键 Probe 与倍率变更原因 | `API-SRS-2.5.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-04` | `API_TEST4.1`, `API_TEST4.2`, `API_TEST4.3` | 通过 |
-| `API-USR-0009` | Key 申请：学生选择组织、有导师项目、白名单与不超项目额度申请月额度 | `API-SRS-3.1.0` | `CSCI-1`, `CSCI-3`, `FR-03` | `API_TEST3.4`, `API_TEST5.1`, `API_TEST5.2` | 通过 |
-| `API-USR-0010` | Key 审批：导师初审与老师终审双级人工审批（驳回原因必填，禁自申自审） | `API-SRS-3.2.0` | `CSCI-1`, `CSCI-3`, `FR-03` | `API_TEST5.1`, `API_TEST5.2` | 通过 |
-| `API-USR-0011` | Key 领取：首次领取一次性明文返回与重复领取 `409` 拦截 | `API-SRS-3.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-03` | `API_TEST5.2`, `API_TEST5.3` | 通过 |
-| `API-USR-0012` | Key 撤销：导师对负责项目 `active` Key 即时撤销（必填原因与审计） | `API-SRS-3.4.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-03` | `API_TEST5.4`, `API_TEST6.5` | 通过 |
-| `API-USR-0013` | 网关准入：七重生效状态联动（组织/项目/用户/双成员/模型/Binding/Key）与白名单阻断 | `API-SRS-3.5.0` | `CSCI-1`, `CSCI-2`, `FR-05` | `API_TEST2.8`, `API_TEST3.5`, `API_TEST6.1`, `API_TEST6.3`, `API_TEST6.5` | 通过 |
-| `API-USR-0014` | 额度计量：项目与 Key 月度 credit 额度按模型倍率预留结算与超额 `429` 拦截 | `API-SRS-4.1.0` | `CSCI-1`, `CSCI-2`, `FR-06` | `API_TEST6.1`, `API_TEST6.2`, `API_TEST6.4` | 通过 |
-| `API-USR-0015` | 增额申请：学生对已激活 `active` Key 发起月度增额申请与个人用量倍率查询 | `API-SRS-4.2.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-06` | `API_TEST5.5`, `API_TEST5.6`, `API_TEST7.1` | 通过 |
-| `API-USR-0016` | 增额审批：已激活 Key 增额双级审批（同事务锁表更新额度/桶/审计）与导师直接调额 | `API-SRS-4.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-06` | `API_TEST5.5`, `API_TEST5.6`, `API_TEST6.4` | 通过 |
-| `API-USR-0017` | 额度一致性：额度耗尽超额拦截（`429`）与三角色实时用量一致性管控 | `API-SRS-4.4.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST6.4`, `API_TEST7.1`, `API_TEST7.4` | 通过 |
-| `API-USR-0018` | 模型网关：标准多协议模型网关（HTTP/SSE/multipart/WebSocket）与上游凭据 AES-256-GCM 隔离 | `API-SRS-5.1.0` | `CSCI-1`, `FR-05` | `API_TEST6.1`, `API_TEST6.2`, `API_TEST8.5` | 通过 |
-| `API-USR-0019` | 调用日志：网关调用元数据持久化（365天）、月度用量 cube 聚合与失败释放一致性 | `API-SRS-5.2.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST7.2`, `API_TEST7.4` | 通过 |
-| `API-USR-0020` | 输入监控：导师受控输入监控列表脱敏（`preview`）与 90 天详情先写访问审计 | `API-SRS-5.3.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST7.3`, `API_TEST7.4` | 通过 |
-| `API-USR-0021` | 控制台交互：控制面 SSE 实时状态推送（`/api/v1/events`）与三角色工作区 SPA 路由 | `API-SRS-6.1.0` | `CSCI-1`, `CSCI-3`, `CSCI-4`, `FR-08` | `API_TEST1.3`, `API_TEST1.4` | 通过 |
-| `API-USR-0022` | 用量看板：三角色多维用量/花费看板（学生个人、导师项目、老师项目花费） | `API-SRS-6.2.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST7.1`, `API_TEST7.4` | 通过 |
-| `API-USR-0023` | 安全与基线：全系统安全隔离、HttpOnly Refresh Cookie 轮换重用检测、健康探针与 100 并发基线 | `API-SRS-1.4.0` | `CSCI-1..4`, `FR-01`, `OPS-01..04` | `API_TEST1.1`, `API_TEST1.2`, `API_TEST2.5`, `API_TEST8.1`–`API_TEST8.6` | 通过 |
+| `API-USR-0001` | 支持学生和导师通过邮箱获取验证码完成账号注册；首个老师账号通过初始化配置自动开通，支持统一登录与找回密码 | `API-SRS-1.1.0` | `CSCI-1`, `CSCI-2`, `CSCI-4`, `FR-01` | `API_TEST1.1`, `API_TEST1.2`, `API_TEST2.4` | 通过 |
+| `API-USR-0002` | 支持已有老师发起老师账号邀请，受邀人设置姓名与密码激活账号；系统校验邀请有效性并拒绝无效或过期邀请 | `API-SRS-1.2.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-01` | `API_TEST2.3` | 通过 |
+| `API-USR-0003` | 支持老师查询全平台用户列表并启停用户账号；账号停用后既有会话立即失效，全系统严格校验状态、角色与范围 | `API-SRS-1.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-01` | `API_TEST2.1`, `API_TEST2.2`, `API_TEST2.6`, `API_TEST2.7`, `API_TEST2.8` | 通过 |
+| `API-USR-0004` | 支持老师创建并维护组织与项目（名称、说明、启停状态及月度额度上限），保留历史数据而不提供物理清除 | `API-SRS-2.1.0` | `CSCI-1`, `CSCI-3`, `FR-02` | `API_TEST3.1`, `API_TEST3.2` | 通过 |
+| `API-USR-0005` | 系统通过组织项目状态、成员资格与密钥模型白名单管控模型范围；学生可通过模型广场查看倍率与路由就绪状态 | `API-SRS-2.2.0` | `CSCI-1`, `CSCI-3`, `FR-02` | `API_TEST3.3`, `API_TEST3.4` | 通过 |
+| `API-USR-0006` | 支持老师管理组织和项目成员启停状态、指派导师及审批导师入驻；终审通过密钥申请时自动幂等激活学生成员资格 | `API-SRS-2.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-02` | `API_TEST3.1`, `API_TEST3.2`, `API_TEST3.5`, `API_TEST5.2` | 通过 |
+| `API-USR-0007` | 支持老师启停组织、项目、供应商、模型及路由绑定，导师可撤销生效密钥；启停时校验可用通路完整性并实时生效 | `API-SRS-2.4.0` | `CSCI-1`, `CSCI-3`, `FR-02`, `FR-05` | `API_TEST3.5`, `API_TEST4.1`, `API_TEST6.5` | 通过 |
+| `API-USR-0008` | 支持老师配置供应商凭据与模型路由，地址自动归一化并支持一键探测回填标准化配置，改倍率须填原因并留痕 | `API-SRS-2.5.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-04` | `API_TEST4.1`, `API_TEST4.2`, `API_TEST4.3` | 通过 |
+| `API-USR-0009` | 支持学生在已启用组织和有导师项目中选择可用模型白名单提交密钥申请，填写可选名称及不超项目额度的申请月额度 | `API-SRS-3.1.0` | `CSCI-1`, `CSCI-3`, `FR-03` | `API_TEST3.4`, `API_TEST5.1`, `API_TEST5.2` | 通过 |
+| `API-USR-0010` | 密钥申请严格执行导师初审与老师终审两级人工审批，驳回原因必填且严禁自申自审，终审前确认全部模型路由就绪 | `API-SRS-3.2.0` | `CSCI-1`, `CSCI-3`, `FR-03` | `API_TEST5.1`, `API_TEST5.2` | 通过 |
+| `API-USR-0011` | 终审通过后学生首次领取密钥时仅展示一次完整明文；后台仅保存安全摘要与前缀，后续查询或重复领取均不可再取 | `API-SRS-3.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-03` | `API_TEST5.2`, `API_TEST5.3` | 通过 |
+| `API-USR-0012` | 支持负责导师填写必填原因即时撤销项目内已激活密钥，及时释放额度占位、保留成员关系并使该密钥调用立即失效 | `API-SRS-3.4.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-03` | `API_TEST5.4`, `API_TEST6.5` | 通过 |
+| `API-USR-0013` | 每次模型调用均实时联动校验密钥、用户、组织、项目、组织成员、项目成员与模型通路七重状态及模型白名单 | `API-SRS-3.5.0` | `CSCI-1`, `CSCI-2`, `FR-05` | `API_TEST2.8`, `API_TEST3.5`, `API_TEST6.1`, `API_TEST6.3`, `API_TEST6.5` | 通过 |
+| `API-USR-0014` | 系统按自然月与模型倍率在调用前预留并在调用后结算或释放消费额度，定期自动回收超时挂起占用并拦截超额 | `API-SRS-4.1.0` | `CSCI-1`, `CSCI-2`, `FR-06` | `API_TEST6.1`, `API_TEST6.2`, `API_TEST6.4` | 通过 |
+| `API-USR-0015` | 支持学生对已激活且成员有效的密钥提交月度增额申请并填写理由（同密钥单一未决），并查看个人增额记录与倍率 | `API-SRS-4.2.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-06` | `API_TEST5.5`, `API_TEST5.6`, `API_TEST7.1` | 通过 |
+| `API-USR-0016` | 已激活密钥增额申请经导师初审与老师终审同步更新密钥与项目分配额度及审计，同时支持负责导师直接调整月度额度 | `API-SRS-4.3.0` | `CSCI-1`, `CSCI-2`, `CSCI-3`, `FR-06` | `API_TEST5.5`, `API_TEST5.6`, `API_TEST6.4` | 通过 |
+| `API-USR-0017` | 当密钥或所属项目当月可用额度耗尽时自动拒绝后续计费调用，并确保三角色用量、分配与实际开销口径完全一致 | `API-SRS-4.4.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST6.4`, `API_TEST7.1`, `API_TEST7.4` | 通过 |
+| `API-USR-0018` | 为授权密钥提供兼容主流多协议标准的统一模型调用入口，隔离并覆盖托管供应商凭据，在首包返回前支持异常切换 | `API-SRS-5.1.0` | `CSCI-1`, `FR-05` | `API_TEST6.1`, `API_TEST6.2`, `API_TEST8.5` | 通过 |
+| `API-USR-0019` | 完整记录每次调用元数据（保存一年）与供应商尝试情况，结算时同步汇总至月度统计维度长期留存 | `API-SRS-5.2.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST7.2`, `API_TEST7.4` | 通过 |
+| `API-USR-0020` | 支持导师在负责项目内按五级级联筛选调用日志与脱敏摘要；调阅九十天内完整输入正文前强制写入永久访问审计 | `API-SRS-5.3.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST7.3`, `API_TEST7.4` | 通过 |
+| `API-USR-0021` | 状态变更时主动向控制台推送刷新提醒；为三类角色提供独立中文工作区、局部骨架加载反馈、防重提交与无障碍动效 | `API-SRS-6.1.0` | `CSCI-1`, `CSCI-3`, `CSCI-4`, `FR-08` | `API_TEST1.3`, `API_TEST1.4` | 通过 |
+| `API-USR-0022` | 按角色提供学生个人用量、导师项目额度分配与开销对比图及成员卡片、老师全平台项目花费按模型拆解的多维看板 | `API-SRS-6.2.0` | `CSCI-2`, `CSCI-3`, `FR-07` | `API_TEST7.1`, `API_TEST7.4` | 通过 |
+| `API-USR-0023` | 全平台实施加密传输与凭据隔离、非法字段拦截、页面刷新安全会话恢复及重用吊销、健康探针与百人并发稳定响应基线 | `API-SRS-1.4.0` | `CSCI-1..4`, `FR-01`, `OPS-01..04` | `API_TEST1.1`, `API_TEST1.2`, `API_TEST2.5`, `API_TEST8.1`–`API_TEST8.6` | 通过 |
 
 ### 2.2 反向追溯（系统测试用例 -> 概要/详细设计 -> 系统需求 -> 用户需求）
 
