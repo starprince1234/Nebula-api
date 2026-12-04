@@ -72,7 +72,17 @@ describe('TeacherModels', () => {
     await wrapper.findAll('button').find(button => button.text() === '＋')!.trigger('click')
     const dialogs = wrapper.findAll('[role="dialog"]')
     expect(dialogs).toHaveLength(2)
-    expect(dialogs.some(dialog => dialog.attributes('aria-label') === '新增 Binding')).toBe(true)
+    const bindingDialog = dialogs.find(dialog => dialog.attributes('aria-label') === '新增 Binding')
+    expect(bindingDialog).toBeDefined()
+    const selects = bindingDialog!.findAll('select')
+    expect(selects).toHaveLength(3)
+    const adapterValues = selects[1].findAll('option').map(opt => opt.attributes('value') ?? opt.text())
+    expect(adapterValues).toEqual([
+      'openai_compatible', 'openai_responses', 'openai_embeddings', 'openai_images',
+      'openai_audio', 'openai_video', 'openai_realtime', 'openai_moderations',
+      'anthropic', 'cohere_rerank_v2', 'google_gemini_v1beta',
+    ])
+    expect(selects[2].findAll('option').map(opt => opt.attributes('value'))).toEqual(['active', 'inactive'])
   })
 
   it('keeps probe dialog open and renders probe error inside the dialog when endpoints fail', async () => {

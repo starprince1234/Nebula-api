@@ -37,7 +37,7 @@ func RequiresAuditReason(action string) bool {
 
 func ValidateAuditComment(action, comment string) error {
 	if RequiresAuditReason(action) && strings.TrimSpace(comment) == "" {
-		return NewError(CodeValidation, "audit reason is required")
+		return NewError(CodeRejectionReasonRequired, "audit reason is required")
 	}
 	return nil
 }

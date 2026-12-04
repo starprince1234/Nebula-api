@@ -8,7 +8,7 @@ Nebula 是使用 Go 重构的现代 AI API 中转站。首期围绕学生、导�
 
 - 学生和导师邮箱验证码注册，三种角色统一登录，JWT access token 与 Redis refresh token 轮换。
 - 页面刷新时通过 HttpOnly refresh Cookie 恢复内存 access token；启动阶段的 refresh 使用 single-flight，避免并发轮换导致会话被误判为重用。
-- 老师 bootstrap、邀请与邀请激活；可从运行时 Secret 幂等初始化固定的学生/导师测试账号。
+- 老师 bootstrap、邀请与邀请激活（激活链接使用 `/teacher/activate#token=`，保留 `/activate-teacher` 路由别名兼容）；可从运行时 Secret 幂等初始化固定的学生/导师测试账号。
 - 学生选择组织、项目和模型白名单提交 Key 申请。
 - 项目任一负责导师完成首次初审；老师完成终审。
 - 老师终审通过后，学生自动加入目标组织和项目。
@@ -23,7 +23,7 @@ Nebula 是使用 Go 重构的现代 AI API 中转站。首期围绕学生、导�
 
 平台按模型倍率消耗 credits，提供项目/Key 月度额度、学生个人用量、导师调用日志与输入监控、老师项目花费；不包含余额、RPM、Token 限制、通知中心、模型价格、智能路由、资源删除 API 或旧路由兼容层。
 
-控制台在学生模型广场展示每次调用倍率；老师在模型配置中填写倍率，只有已有倍率被改为不同值时填写变更原因，首次设置默认倍率无需原因。学生申请、导师初审、老师终审形成三阶段 Key 月额度。导师项目详情使用“额度分配”和“实际开销”两张带可见图例的环图，并以每成员一张横向卡片纵向展开该成员的多个 Key；每个 Key 独立显示“本月已用 / Key 月额度”进度、真实 credits 和右侧百分比，卡片右侧按成员列出 `0x` 免费模型请求次数及 Key 状态。项目级免费模型次数由全部成员对应次数求和。所有环图的 hover tooltip 都限制在对应图表视区内，靠近左右边缘的文字不会被裁切。导师调用日志与输入监控共享“项目 → 成员 → API Key → 模型 → 结果”级联下拉筛选，任一下级留空表示当前上级范围内全部。老师项目花费按项目分行展示实际开销 mini-donut，并可展开查看按模型拆分的大图。输入全文按 Sensitive 数据处理并在读取前写访问审计。
+控制台在学生模型广场展示每次调用倍率与路由就绪状态；老师在模型配置中支持全部 11 种协议 Binding 适配器与 Binding 启停切换，仅已有倍率被改为不同值时填写变更原因，首次设置默认倍率无需原因。学生申请、导师初审、老师终审形成三阶段 Key 月额度。导师项目详情使用“额度分配”和“实际开销”两张带可见图例的环图，并以每成员一张横向卡片纵向展开该成员的多个 Key；每个 Key 独立显示“本月已用 / Key 月额度”进度、真实 credits 和右侧百分比，卡片右侧按成员列出 `0x` 免费模型请求次数及 Key 状态。项目级免费模型次数由全部成员对应次数求和。所有环图的 hover tooltip 都限制在对应图表视区内，靠近左右边缘的文字不会被裁切。导师调用日志与输入监控共享“项目 → 成员 → API Key → 模型 → 结果”级联下拉筛选，任一下级留空表示当前上级范围内全部。老师项目花费按项目分行展示实际开销 mini-donut、已分配（`allocated`）与待结算（`pending`），并可展开查看按模型拆分的大图。输入全文按 Sensitive 数据处理并在读取前写访问审计。全部 HTTP 响应均附带纯服务端耗时头 `Server-Timing` 与 `X-Server-Duration-Ms`。
 
 ## 技术栈
 
@@ -82,6 +82,7 @@ frontend/
   Dockerfile                      Vue 构建与非 root Nginx 镜像
   nginx.conf                      SPA 与同源 API 反向代理
 scripts/
+  bench-demo.mjs                    零依赖 Node 并发与纯服务端耗时基准脚本（Server-Timing / E2E RTT）
   ci-deploy.sh                    GitHub runner 的主机校验、源码同步和远端 Doppler 注入
   fetch-deploy-credentials.sh     GitHub runner 按名读取 Doppler SSH 部署凭据
   fetch-production-configuration.sh  云服务器直连 Doppler 按名读取生产配置
@@ -197,6 +198,7 @@ npm run typecheck
 npm run test
 npm run build
 .\scripts\compose.ps1 config --quiet
+node scripts/bench-demo.mjs --base https://api.lwm78.top
 ```
 
 API、数据库、目录、配置或功能发生变化时，必须在同一 Task 同步更新本 README、`docs/API_DOCUMENTATION.md`、`docs/DATABASE.md` 和 `docs/TESTING_AND_TROUBLESHOOTING.md`。

@@ -71,6 +71,7 @@ npm run build
 - 老师用户管理（`GET/PATCH /api/v1/teacher/users`）：筛选参数校验、禁止自停用、禁止手动激活 `pending_invite`，以及停用账号后立即吊销 Redis refresh session 并阻断控制面与网关请求。
 - 组织/项目成员状态管理与网关加固（`GET/PATCH .../members/{user_id}`）：成员置为 `inactive` 后网关鉴权、`Reserve`、导师初审与学生增额申请均立即拒绝；重新分配导师或终审通过时幂等恢复 `active`。
 - 已激活 Key 增额双级审批（`quota-requests`）：学生提交校验（`active` Key、有效组织/项目成员、`requested > current`、`requested <= project_quota`、每 Key 单一未决申请）、导师初审与老师终审原子更新 `api_keys`、Key/项目当月 bucket 与 `quota_adjustment_audits`。
+- `v0.9.1` 补全与观测项：`InviteTeacher` 激活链接统一为 `/teacher/activate#token=`（路由别名 `/activate-teacher` 兼容，`TeacherActivation.vue` 优先解析 `route.hash` `#token=` 并回退 `route.query.token`）；`TeacherModels` 全部 11 种 Binding adapter 与 Binding 启停切换；`StudentModels` `route_ready` 展示；`TeacherProjectSpend` `allocated` 与 `pending` 展示；`ValidateAuditComment` 空原因统一返回 `REJECTION_REASON_REQUIRED`；以及全接口 `Server-Timing` / `X-Server-Duration-Ms` 与 `Access-Control-Expose-Headers` 暴露。
 
 ### 2.2 本地依赖检查
 
@@ -124,10 +125,12 @@ Vercel 项目必须将 Root Directory 设置为 `frontend`。前端部署完成�
 
 ```powershell
 (Invoke-WebRequest -UseBasicParsing https://www.lwm78.top/login).StatusCode
+(Invoke-WebRequest -UseBasicParsing https://www.lwm78.top/teacher/activate).StatusCode
 (Invoke-WebRequest -UseBasicParsing https://www.lwm78.top/teacher/key-reviews).StatusCode
+node scripts/bench-demo.mjs --base https://api.lwm78.top
 ```
 
-两项均应返回 `200`，随后由 Vue Router 和认证守卫决定页面内容及登录跳转。
+前三项均应返回 `200`，随后由 Vue Router 和认证守卫决定页面内容及登录跳转；`bench-demo.mjs` 使用零依赖 Node 内置模块输出纯服务端 `X-Server-Duration-Ms`（目标 `p95 <= 1000ms`）与公网 E2E RTT 对照表，传入环境变量 `GATEWAY_API_KEY` 时可一并测量 `/v1/responses` 非流式与流式 TTFT（脚本不打印任何密钥）。
 
 ### 2.6 首期业务验收
 
@@ -262,6 +265,9 @@ Vercel 项目必须将 Root Directory 设置为 `frontend`。前端部署完成�
 | 老师无法激活 `pending_invite` 账号或停用当前自身账号 | 服务端禁止手动激活未完成邀请的老师（`409 INVALID_STATE_TRANSITION`），并禁止老师停用自身当前账号（`400 VALIDATION_ERROR`） | 受邀老师必须通过邀请链接激活；停用其他老师需由另一位 `active` 老师操作 | `go test ./internal/controlplane ./internal/api/http`；核对 `users.status` 与请求人 `user_id` |
 | 成员未退组但模型网关突然返回 `401 invalid_api_key` 或控制面报无权 | 用户账号被置为 `disabled`，或该用户在所属组织/项目中的成员状态被置为 `inactive` | 老师在“用户管理”恢复账号为 `active`，或在“组织管理 / 项目管理 -> 成员管理”恢复对应成员为 `active` | 检查 `users.status`、`organization_members.status` 与 `project_members.status`；运行 `go test ./internal/dataplane ./internal/usage` |
 | 学生提交 Key 增额申请失败或老师终审增额返回 `409` | Key 非 `active`、已有进行中增额申请、成员资格非 `active`，或终审时项目未分配额度不足 / 新额度低于当月 `charged + pending` | 等待或处理既有 `pending_mentor/pending_teacher` 申请、确认组织/项目成员为 `active`，或调整审批额度/项目总额度后重审 | 运行 `go test ./internal/controlplane ./internal/usage -run Quota` 与 `cd frontend; npm run test`；检查 `api_key_quota_requests` 与当月 bucket 余额 |
+| 老师激活链接打开空白或手动输入框未隐藏 | 旧邮件或手拼 URL 使用 `/activate-teacher` 或未带 `#token=`/`?token=` 参数 | 邀请邮件已统一为 `/teacher/activate#token=`，路由同时保留 `/activate-teacher` 别名；激活页优先从 `route.hash` 解析 `#token=` 并回退 `route.query.token`，识别后自动填充并隐藏手填框 | 运行 `go test ./internal/controlplane -run TestInviteTeacherUsesCanonicalActivationURL` 与 `cd frontend; npm run test -- src/router/index.test.ts src/views/auth/TeacherActivation.test.ts` |
+| 驳回或撤销 API Key 时空原因返回 `VALIDATION_ERROR` 而非 `REJECTION_REASON_REQUIRED` | `domain.ValidateAuditComment` 曾返回 `CodeValidation` 而未对齐 `CodeRejectionReasonRequired` | `ValidateAuditComment` 已统一返回 `CodeRejectionReasonRequired`（HTTP `400`），与增额申请驳回口径一致 | 运行 `go test ./internal/domain ./internal/api/http ./internal/controlplane` |
+| 公网压测延迟高于 1000 ms 但服务本身未慢 | 公网 RTT 包含跨境链路、TLS 握手与 Cloudflare Tunnel 转发耗时，而纯服务端耗时由响应头区分 | 通过响应头 `Server-Timing: app;dur=...` 与 `X-Server-Duration-Ms` 读取纯服务端耗时，或运行 `node scripts/bench-demo.mjs` 对比服务端 p95 与 E2E RTT | 运行 `go test ./internal/api/http -run TestServerTimingHeadersAndCORSExposure` 与 `node scripts/bench-demo.mjs --base https://api.lwm78.top` |
 | 8081 端口被占用 | 本机其他进程占用前端入口 | 停止冲突进程或按正式变更流程修改端口和文档 | `Get-NetTCPConnection -LocalPort 8081 -State Listen` |
 | `down` 后数据仍存在 | 命名卷按设计持久化 | 重新启动即可恢复；不要把持久化误判为清理失败 | `docker volume ls --filter name=nebula-api_`；`down -v` 会永久删除数据 |
 

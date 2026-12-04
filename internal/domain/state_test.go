@@ -31,8 +31,11 @@ func TestValidKeyTransition(t *testing.T) {
 
 func TestAuditReasonRequired(t *testing.T) {
 	t.Parallel()
-	if err := ValidateAuditComment("mentor_revoked", " "); err == nil {
-		t.Fatal("expected a revocation reason to be required")
+	if err := ValidateAuditComment("mentor_revoked", " "); ErrorCode(err) != CodeRejectionReasonRequired {
+		t.Fatalf("expected revocation reason error code %s, got %v", CodeRejectionReasonRequired, err)
+	}
+	if err := ValidateAuditComment("mentor_rejected", ""); ErrorCode(err) != CodeRejectionReasonRequired {
+		t.Fatalf("expected rejection reason error code %s, got %v", CodeRejectionReasonRequired, err)
 	}
 	if err := ValidateAuditComment("teacher_rejected", "model is not approved"); err != nil {
 		t.Fatalf("expected rejection reason to be accepted: %v", err)

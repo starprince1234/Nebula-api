@@ -26,6 +26,7 @@
 ### 2.1 传输与格式
 
 - 控制面请求和响应使用 HTTPS + UTF-8 JSON；SSE 除外。
+- 所有控制面、健康检查、SSE 与网关响应均附带纯服务端处理耗时头 `Server-Timing: app;dur=<ms>` 与 `X-Server-Duration-Ms: <ms>`（两位小数毫秒，在首字节或响应头刷出前写入，并通过 CORS `Access-Control-Expose-Headers` 暴露给前端）。
 - 控制面时间字段使用 RFC 3339 UTC，例如 `2026-08-18T09:30:00Z`。
 - 资源 ID 为 UUID 字符串；模型的对外 `model_id` 为字符串。
 - 未知 JSON 字段应拒绝并返回 `VALIDATION_ERROR`。
@@ -72,7 +73,7 @@
 
 | HTTP | 错误码 | 场景 |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR`, `REJECTION_REASON_REQUIRED` | JSON、字段或业务输入不合法；驳回申请必须填写原因，通过意见可以省略 |
+| 400 | `VALIDATION_ERROR`, `REJECTION_REASON_REQUIRED` | JSON、字段或业务输入不合法；驳回或撤销申请必须填写非空原因（统一返回 `REJECTION_REASON_REQUIRED`），通过意见可以省略 |
 | 401 | `AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED` | 未登录或凭据失效 |
 | 403 | `FORBIDDEN`, `ACCOUNT_DISABLED` | 角色或资源范围不允许 |
 | 404 | `RESOURCE_NOT_FOUND` | 资源不存在或调用者不可见 |
@@ -185,7 +186,7 @@
 }
 ```
 
-忘记密码请求只包含 `email`。重置请求包含 `email`、`verification_code`、`new_password`。老师邀请激活请求包含 `token`、`name`、`password`。
+忘记密码请求只包含 `email`。重置请求包含 `email`、`verification_code`、`new_password`。老师邀请邮件指向 `/teacher/activate#token=<token>`（控制台同时提供 `/activate-teacher` 兼容别名，令牌置于 URL fragment 避免进入服务端日志）；激活请求包含 `token`、`name`、`password`。
 
 ## 4. 实时事件
 
@@ -595,7 +596,7 @@ Anthropic-compatible 示例：
 
 ## 10. 官方 Web 控制台消费约定
 
-仓库内 `frontend/` 是上述契约的官方 Vue 客户端。Vercel 项目的 Root Directory 为 `frontend`，生产页面使用 `https://www.lwm78.top`，并通过 `VITE_API_BASE_URL=https://api.lwm78.top` 调用 API；前端 `normalizeApiBaseUrl` 会自动剥离 `VITE_API_BASE_URL` 尾斜杠，后端也会剥离 `PUBLIC_APP_URL` 尾斜杠并对控制面 `//api/v1/...` 与网关 `//v1/...` 等多余前导斜杠请求做归一化容错，确保旧缓存或带尾斜杠配置不触发 `404`/`403`。`frontend/vercel.json` 将 Vue Router history 路由统一回退到 `/index.html`，因此 `/login`、`/teacher/...` 等前端路由支持直接访问和刷新。本地 Vite 仍使用 `/api` 与 `/v1` 代理。生产 API 由 Cloudflare Tunnel 暴露为 `https://api.lwm78.top`，Tunnel Service 指向内部 `http://backend:8080`；cloudflared 通过生产 `edge` 网络直接访问 backend 并连接 Cloudflare edge，不改变公开路由或 HTTP 契约。控制面 CORS 只允许正式前端 Origin，并允许 credentials、Authorization、Content-Type 和 Last-Event-ID；Realtime WebSocket 同样校验正式前端 Origin。
+仓库内 `frontend/` 是上述契约的官方 Vue 客户端。Vercel 项目的 Root Directory 为 `frontend`，生产页面使用 `https://www.lwm78.top`，并通过 `VITE_API_BASE_URL=https://api.lwm78.top` 调用 API；前端 `normalizeApiBaseUrl` 会自动剥离 `VITE_API_BASE_URL` 尾斜杠，后端也会剥离 `PUBLIC_APP_URL` 尾斜杠并对控制面 `//api/v1/...` 与网关 `//v1/...` 等多余前导斜杠请求做归一化容错，确保旧缓存或带尾斜杠配置不触发 `404`/`403`。`frontend/vercel.json` 将 Vue Router history 路由统一回退到 `/index.html`，因此 `/login`、`/teacher/...` 等前端路由支持直接访问和刷新；老师邀请激活页面同时支持 `/teacher/activate` 与 `/activate-teacher` 别名并优先解析 `#token=`（兼容 `?token=`）。本地 Vite 仍使用 `/api` 与 `/v1` 代理。生产 API 由 Cloudflare Tunnel 暴露为 `https://api.lwm78.top`，Tunnel Service 指向内部 `http://backend:8080`；cloudflared 通过生产 `edge` 网络直接访问 backend 并连接 Cloudflare edge，不改变公开路由或 HTTP 契约。控制面 CORS 只允许正式前端 Origin，允许 credentials、Authorization、Content-Type 与 Last-Event-ID，并暴露 `X-Request-ID, Server-Timing, X-Server-Duration-Ms`；Realtime WebSocket 同样校验正式前端 Origin。
 
 - access token 只保存在 Pinia 内存中，不写入 localStorage、sessionStorage 或 URL。
 - refresh token 由 HttpOnly Cookie 管理，所有请求使用 `credentials: include`；并发 `401` 共享一次 refresh 请求，失败后返回登录页。
@@ -604,7 +605,7 @@ Anthropic-compatible 示例：
 - 工作区路由使用全局唯一的技术名称，中文页面标题存放在独立的路由元数据中；导师与老师均可使用“项目管理”标题，但 `/mentor/projects` 与 `/teacher/projects` 必须同时保留独立路由记录。
 - 官方 API client 对控制面 GET 与写请求维护仅存在于内存的活动计数：GET 活动只驱动全局不占布局的顶部进度条，学生、导师、老师页面及候选弹窗通过局部 `LoadingRegion` 在自身内容区域显示骨架；刷新保留已渲染数据，写请求显示提交状态并由具体操作按钮阻止重复提交。计数必须在成功、结构化错误、网络错误和 `401` refresh 重试后清零；该 UI 状态不改变请求、响应 envelope、鉴权或错误处理契约。
 - 页面切换、弹层、状态和加载反馈遵循 `prefers-reduced-motion`；关闭位移、缩放、旋转和 shimmer 后仍必须保留文字、禁用态与 `aria-busy` 等可访问状态。
-- 老师模型卡片将 `status=pending_configuration` 且 `route_ready=true` 的模型展示为“已就绪”；`route_ready` 只作为权威派生条件，不再重复渲染为卡片小泡泡。该展示映射不修改 API 返回的模型状态，启用/停用仍遵循模型状态契约。
+- 老师模型卡片将 `status=pending_configuration` 且 `route_ready=true` 的模型展示为“已就绪”；`route_ready` 只作为权威派生条件，不再重复渲染为卡片小泡泡。Binding 创建/编辑弹窗提供全部 11 种协议 `adapter` 选项与 `active`/`inactive` 状态切换，Step 3 列表同步显示各 Binding 状态徽标。学生模型广场在卡片与详情中明确展示 `route_ready`（“路由就绪”/“待配置路由”）。老师项目花费表与详情汇总均展示 `allocated`（已分配）与 `pending`（待结算）。该展示映射不修改 API 返回的模型状态，启用/停用仍遵循模型状态契约。
 - `/api/v1/events` 使用带 `Authorization` Header 的 fetch streaming，不使用原生 EventSource；收到状态事件后重新获取 REST 权威数据。
 - 一次性 API Key 仅在领取弹窗中显示和复制，关闭后不写入浏览器持久存储，也不支持再次展示。
 - 老师控制台不提供 ACTIVE Key 浏览入口，前端不得扩大服务端可见范围。

@@ -1,14 +1,17 @@
 package httpapi
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -22,8 +25,61 @@ const (
 	identityKey  = "identity"
 )
 
+type timingResponseWriter struct {
+	gin.ResponseWriter
+	start time.Time
+	wrote bool
+}
+
+func (w *timingResponseWriter) stamp() {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	ms := float64(time.Since(w.start).Microseconds()) / 1000.0
+	formatted := fmt.Sprintf("%.2f", ms)
+	w.ResponseWriter.Header().Set("Server-Timing", "app;dur="+formatted)
+	w.ResponseWriter.Header().Set("X-Server-Duration-Ms", formatted)
+}
+
+func (w *timingResponseWriter) WriteHeader(code int) {
+	w.stamp()
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *timingResponseWriter) WriteHeaderNow() {
+	w.stamp()
+	w.ResponseWriter.WriteHeaderNow()
+}
+
+func (w *timingResponseWriter) Write(data []byte) (int, error) {
+	w.stamp()
+	return w.ResponseWriter.Write(data)
+}
+
+func (w *timingResponseWriter) WriteString(s string) (int, error) {
+	w.stamp()
+	return w.ResponseWriter.WriteString(s)
+}
+
+func (w *timingResponseWriter) Flush() {
+	w.stamp()
+	w.ResponseWriter.Flush()
+}
+
+func (w *timingResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.stamp()
+	return w.ResponseWriter.Hijack()
+}
+
+func (w *timingResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 func (s *Server) requestContext() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		tw := &timingResponseWriter{ResponseWriter: c.Writer, start: time.Now()}
+		c.Writer = tw
 		requestID := strings.TrimSpace(c.GetHeader("X-Request-ID"))
 		if requestID == "" || len(requestID) > 128 {
 			requestID = uuid.Must(uuid.NewV7()).String()
@@ -32,6 +88,7 @@ func (s *Server) requestContext() gin.HandlerFunc {
 		c.Request = c.Request.WithContext(usage.WithRequestID(c.Request.Context(), requestID))
 		c.Header("X-Request-ID", requestID)
 		c.Next()
+		tw.stamp()
 	}
 }
 
@@ -70,7 +127,7 @@ func cors(allowedOrigin string) gin.HandlerFunc {
 			c.Header("Access-Control-Allow-Credentials", "true")
 			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, Last-Event-ID")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
-			c.Header("Access-Control-Expose-Headers", "X-Request-ID")
+			c.Header("Access-Control-Expose-Headers", "X-Request-ID, Server-Timing, X-Server-Duration-Ms")
 			c.Header("Vary", "Origin")
 		}
 		if c.Request.Method == http.MethodOptions {

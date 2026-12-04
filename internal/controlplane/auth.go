@@ -298,13 +298,17 @@ func (s *Service) InviteTeacher(ctx context.Context, inviter Identity, email str
 	}, s.config.InvitationTTL); err != nil {
 		return domain.WrapError(domain.CodeDependencyUnavailable, "store teacher invitation", err)
 	}
-	link := strings.TrimRight(s.config.PublicAppURL, "/") + "/activate-teacher#token=" + token
+	link := teacherActivationLink(s.config.PublicAppURL, token)
 	body := "You were invited as a Nebula teacher. Activate the account at: " + link
 	if err := s.mailer.Send(ctx, normalized, "Nebula teacher invitation", body); err != nil {
 		return domain.WrapError(domain.CodeDependencyUnavailable, "send teacher invitation", err)
 	}
 	_ = existing
 	return nil
+}
+
+func teacherActivationLink(publicAppURL, token string) string {
+	return strings.TrimRight(publicAppURL, "/") + "/teacher/activate#token=" + token
 }
 
 func (s *Service) ActivateTeacher(ctx context.Context, token, name, password string) (UserView, error) {

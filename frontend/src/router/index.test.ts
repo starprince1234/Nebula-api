@@ -25,4 +25,12 @@ describe('console router', () => {
     expect(router.resolve('/teacher/projects').meta.title).toBe('项目管理')
     expect(router.resolve('/teacher/users').meta.title).toBe('用户管理')
   })
+
+  it('resolves both /teacher/activate and /activate-teacher alias', () => {
+    const canonical = router.resolve('/teacher/activate#token=neb_inv_abc')
+    const legacy = router.resolve('/activate-teacher#token=neb_inv_abc')
+    expect(canonical.matched.length).toBeGreaterThan(0)
+    expect(legacy.matched.length).toBeGreaterThan(0)
+    expect(canonical.matched[0].components?.default).toBe(legacy.matched[0].components?.default)
+  })
 })
