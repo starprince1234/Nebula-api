@@ -2,6 +2,7 @@ package dataplane
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -9,9 +10,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/google/uuid"
+	security "github.com/starprince1234/Nebula-api/internal/infrastructure/crypto"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikey"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/modelbinding"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/project"
 )
 
 func TestSupportedRoutesExcludeLegacyAliases(t *testing.T) {
@@ -405,5 +414,82 @@ func TestExtractInputSnapshotSkipsUnmonitoredRoutes(t *testing.T) {
 		if text != "" || source != "" {
 			t.Fatalf("route %s generated a monitored input", path)
 		}
+	}
+}
+
+func TestLookupActiveAPIKeyChecksMemberships(t *testing.T) {
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	driver := entsql.OpenDB(dialect.Postgres, database)
+	client := ent.NewClient(ent.Driver(driver))
+	defer client.Close()
+
+	sec, err := security.NewManager(
+		[]byte("test-jwt-secret-that-is-at-least-32-bytes"),
+		[]byte("test-auth-pepper-that-is-at-least-32-b"),
+		[]byte("test-api-pepper-that-is-at-least-32-by"),
+		[]byte("01234567890123456789012345678901"),
+		15*time.Minute,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw := &Gateway{db: client, security: sec}
+
+	rawKey := "neb_test_secret"
+	hash := sec.HashAPIKey(rawKey)
+	keyID, projectID, ownerID, orgID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	now := time.Now().UTC()
+
+	// Case 1: Inactive org member rejects authentication.
+	mock.ExpectQuery(`FROM "api_keys"`).
+		WithArgs(hash, apikey.StatusActive, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows(apikey.Columns).AddRow(
+			keyID, now, now, ownerID, projectID, "test-key", apikey.StatusActive, nil, nil, nil, nil, int64(100), nil, nil,
+		))
+	mock.ExpectQuery(`FROM "projects"`).
+		WithArgs(projectID).
+		WillReturnRows(sqlmock.NewRows(project.Columns).AddRow(
+			projectID, now, now, orgID, "proj", nil, project.StatusActive, int64(1000),
+		))
+	mock.ExpectQuery(`FROM "organization_members"`).
+		WithArgs(orgID, ownerID, sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+	if _, err := gw.lookupActiveAPIKey(context.Background(), rawKey); err == nil {
+		t.Fatal("expected inactive organization member to be rejected")
+	}
+
+	// Case 2: Active org & project members allow authentication.
+	mock.ExpectQuery(`FROM "api_keys"`).
+		WithArgs(hash, apikey.StatusActive, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows(apikey.Columns).AddRow(
+			keyID, now, now, ownerID, projectID, "test-key", apikey.StatusActive, nil, nil, nil, nil, int64(100), nil, nil,
+		))
+	mock.ExpectQuery(`FROM "projects"`).
+		WithArgs(projectID).
+		WillReturnRows(sqlmock.NewRows(project.Columns).AddRow(
+			projectID, now, now, orgID, "proj", nil, project.StatusActive, int64(1000),
+		))
+	mock.ExpectQuery(`FROM "organization_members"`).
+		WithArgs(orgID, ownerID, sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(uuid.New()))
+	mock.ExpectQuery(`FROM "project_members"`).
+		WithArgs(projectID, ownerID, sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(uuid.New()))
+
+	got, err := gw.lookupActiveAPIKey(context.Background(), rawKey)
+	if err != nil {
+		t.Fatalf("expected active memberships to pass: %v", err)
+	}
+	if got.ID != keyID {
+		t.Fatalf("got key ID %s, want %s", got.ID, keyID)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }

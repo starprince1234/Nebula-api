@@ -61,6 +61,11 @@ func CreatedAt(v time.Time) predicate.ProjectMember {
 	return predicate.ProjectMember(sql.FieldEQ(FieldCreatedAt, v))
 }
 
+// UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
+func UpdatedAt(v time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldEQ(FieldUpdatedAt, v))
+}
+
 // ProjectID applies equality check predicate on the "project_id" field. It's identical to ProjectIDEQ.
 func ProjectID(v uuid.UUID) predicate.ProjectMember {
 	return predicate.ProjectMember(sql.FieldEQ(FieldProjectID, v))
@@ -111,6 +116,46 @@ func CreatedAtLTE(v time.Time) predicate.ProjectMember {
 	return predicate.ProjectMember(sql.FieldLTE(FieldCreatedAt, v))
 }
 
+// UpdatedAtEQ applies the EQ predicate on the "updated_at" field.
+func UpdatedAtEQ(v time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldEQ(FieldUpdatedAt, v))
+}
+
+// UpdatedAtNEQ applies the NEQ predicate on the "updated_at" field.
+func UpdatedAtNEQ(v time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldNEQ(FieldUpdatedAt, v))
+}
+
+// UpdatedAtIn applies the In predicate on the "updated_at" field.
+func UpdatedAtIn(vs ...time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldIn(FieldUpdatedAt, vs...))
+}
+
+// UpdatedAtNotIn applies the NotIn predicate on the "updated_at" field.
+func UpdatedAtNotIn(vs ...time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldNotIn(FieldUpdatedAt, vs...))
+}
+
+// UpdatedAtGT applies the GT predicate on the "updated_at" field.
+func UpdatedAtGT(v time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldGT(FieldUpdatedAt, v))
+}
+
+// UpdatedAtGTE applies the GTE predicate on the "updated_at" field.
+func UpdatedAtGTE(v time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldGTE(FieldUpdatedAt, v))
+}
+
+// UpdatedAtLT applies the LT predicate on the "updated_at" field.
+func UpdatedAtLT(v time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldLT(FieldUpdatedAt, v))
+}
+
+// UpdatedAtLTE applies the LTE predicate on the "updated_at" field.
+func UpdatedAtLTE(v time.Time) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldLTE(FieldUpdatedAt, v))
+}
+
 // ProjectIDEQ applies the EQ predicate on the "project_id" field.
 func ProjectIDEQ(v uuid.UUID) predicate.ProjectMember {
 	return predicate.ProjectMember(sql.FieldEQ(FieldProjectID, v))
@@ -149,6 +194,26 @@ func UserIDIn(vs ...uuid.UUID) predicate.ProjectMember {
 // UserIDNotIn applies the NotIn predicate on the "user_id" field.
 func UserIDNotIn(vs ...uuid.UUID) predicate.ProjectMember {
 	return predicate.ProjectMember(sql.FieldNotIn(FieldUserID, vs...))
+}
+
+// StatusEQ applies the EQ predicate on the "status" field.
+func StatusEQ(v Status) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldEQ(FieldStatus, v))
+}
+
+// StatusNEQ applies the NEQ predicate on the "status" field.
+func StatusNEQ(v Status) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldNEQ(FieldStatus, v))
+}
+
+// StatusIn applies the In predicate on the "status" field.
+func StatusIn(vs ...Status) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldIn(FieldStatus, vs...))
+}
+
+// StatusNotIn applies the NotIn predicate on the "status" field.
+func StatusNotIn(vs ...Status) predicate.ProjectMember {
+	return predicate.ProjectMember(sql.FieldNotIn(FieldStatus, vs...))
 }
 
 // HasProject applies the HasEdge predicate on the "project" edge.

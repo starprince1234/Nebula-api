@@ -38,6 +38,7 @@ func (Organization) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("memberships", OrganizationMember.Type),
 		edge.To("projects", Project.Type),
+		edge.To("quota_requests", APIKeyQuotaRequest.Type),
 	}
 }
 

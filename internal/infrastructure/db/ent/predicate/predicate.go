@@ -18,6 +18,9 @@ type APIKeyModel func(*sql.Selector)
 // APIKeyMonthCreditBucket is the predicate function for apikeymonthcreditbucket builders.
 type APIKeyMonthCreditBucket func(*sql.Selector)
 
+// APIKeyQuotaRequest is the predicate function for apikeyquotarequest builders.
+type APIKeyQuotaRequest func(*sql.Selector)
+
 // GatewayCall is the predicate function for gatewaycall builders.
 type GatewayCall func(*sql.Selector)
 

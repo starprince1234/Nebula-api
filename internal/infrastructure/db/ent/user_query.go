@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikey"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/mentorprojectapplication"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organizationmember"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/predicate"
@@ -26,17 +27,20 @@ import (
 // UserQuery is the builder for querying User entities.
 type UserQuery struct {
 	config
-	ctx                             *QueryContext
-	order                           []user.OrderOption
-	inters                          []Interceptor
-	predicates                      []predicate.User
-	withOrganizationMemberships     *OrganizationMemberQuery
-	withProjectMemberships          *ProjectMemberQuery
-	withMentorProjectApplications   *MentorProjectApplicationQuery
-	withReviewedProjectApplications *MentorProjectApplicationQuery
-	withAPIKeys                     *APIKeyQuery
-	withAPIKeyAudits                *APIKeyAuditQuery
-	modifiers                       []func(*sql.Selector)
+	ctx                              *QueryContext
+	order                            []user.OrderOption
+	inters                           []Interceptor
+	predicates                       []predicate.User
+	withOrganizationMemberships      *OrganizationMemberQuery
+	withProjectMemberships           *ProjectMemberQuery
+	withMentorProjectApplications    *MentorProjectApplicationQuery
+	withReviewedProjectApplications  *MentorProjectApplicationQuery
+	withAPIKeys                      *APIKeyQuery
+	withAPIKeyAudits                 *APIKeyAuditQuery
+	withQuotaRequests                *APIKeyQuotaRequestQuery
+	withMentorReviewedQuotaRequests  *APIKeyQuotaRequestQuery
+	withTeacherReviewedQuotaRequests *APIKeyQuotaRequestQuery
+	modifiers                        []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -198,6 +202,72 @@ func (_q *UserQuery) QueryAPIKeyAudits() *APIKeyAuditQuery {
 			sqlgraph.From(user.Table, user.FieldID, selector),
 			sqlgraph.To(apikeyaudit.Table, apikeyaudit.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, user.APIKeyAuditsTable, user.APIKeyAuditsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryQuotaRequests chains the current query on the "quota_requests" edge.
+func (_q *UserQuery) QueryQuotaRequests() *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.QuotaRequestsTable, user.QuotaRequestsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryMentorReviewedQuotaRequests chains the current query on the "mentor_reviewed_quota_requests" edge.
+func (_q *UserQuery) QueryMentorReviewedQuotaRequests() *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.MentorReviewedQuotaRequestsTable, user.MentorReviewedQuotaRequestsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryTeacherReviewedQuotaRequests chains the current query on the "teacher_reviewed_quota_requests" edge.
+func (_q *UserQuery) QueryTeacherReviewedQuotaRequests() *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.TeacherReviewedQuotaRequestsTable, user.TeacherReviewedQuotaRequestsColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -392,17 +462,20 @@ func (_q *UserQuery) Clone() *UserQuery {
 		return nil
 	}
 	return &UserQuery{
-		config:                          _q.config,
-		ctx:                             _q.ctx.Clone(),
-		order:                           append([]user.OrderOption{}, _q.order...),
-		inters:                          append([]Interceptor{}, _q.inters...),
-		predicates:                      append([]predicate.User{}, _q.predicates...),
-		withOrganizationMemberships:     _q.withOrganizationMemberships.Clone(),
-		withProjectMemberships:          _q.withProjectMemberships.Clone(),
-		withMentorProjectApplications:   _q.withMentorProjectApplications.Clone(),
-		withReviewedProjectApplications: _q.withReviewedProjectApplications.Clone(),
-		withAPIKeys:                     _q.withAPIKeys.Clone(),
-		withAPIKeyAudits:                _q.withAPIKeyAudits.Clone(),
+		config:                           _q.config,
+		ctx:                              _q.ctx.Clone(),
+		order:                            append([]user.OrderOption{}, _q.order...),
+		inters:                           append([]Interceptor{}, _q.inters...),
+		predicates:                       append([]predicate.User{}, _q.predicates...),
+		withOrganizationMemberships:      _q.withOrganizationMemberships.Clone(),
+		withProjectMemberships:           _q.withProjectMemberships.Clone(),
+		withMentorProjectApplications:    _q.withMentorProjectApplications.Clone(),
+		withReviewedProjectApplications:  _q.withReviewedProjectApplications.Clone(),
+		withAPIKeys:                      _q.withAPIKeys.Clone(),
+		withAPIKeyAudits:                 _q.withAPIKeyAudits.Clone(),
+		withQuotaRequests:                _q.withQuotaRequests.Clone(),
+		withMentorReviewedQuotaRequests:  _q.withMentorReviewedQuotaRequests.Clone(),
+		withTeacherReviewedQuotaRequests: _q.withTeacherReviewedQuotaRequests.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -472,6 +545,39 @@ func (_q *UserQuery) WithAPIKeyAudits(opts ...func(*APIKeyAuditQuery)) *UserQuer
 		opt(query)
 	}
 	_q.withAPIKeyAudits = query
+	return _q
+}
+
+// WithQuotaRequests tells the query-builder to eager-load the nodes that are connected to
+// the "quota_requests" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithQuotaRequests(opts ...func(*APIKeyQuotaRequestQuery)) *UserQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withQuotaRequests = query
+	return _q
+}
+
+// WithMentorReviewedQuotaRequests tells the query-builder to eager-load the nodes that are connected to
+// the "mentor_reviewed_quota_requests" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithMentorReviewedQuotaRequests(opts ...func(*APIKeyQuotaRequestQuery)) *UserQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withMentorReviewedQuotaRequests = query
+	return _q
+}
+
+// WithTeacherReviewedQuotaRequests tells the query-builder to eager-load the nodes that are connected to
+// the "teacher_reviewed_quota_requests" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithTeacherReviewedQuotaRequests(opts ...func(*APIKeyQuotaRequestQuery)) *UserQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withTeacherReviewedQuotaRequests = query
 	return _q
 }
 
@@ -553,13 +659,16 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 	var (
 		nodes       = []*User{}
 		_spec       = _q.querySpec()
-		loadedTypes = [6]bool{
+		loadedTypes = [9]bool{
 			_q.withOrganizationMemberships != nil,
 			_q.withProjectMemberships != nil,
 			_q.withMentorProjectApplications != nil,
 			_q.withReviewedProjectApplications != nil,
 			_q.withAPIKeys != nil,
 			_q.withAPIKeyAudits != nil,
+			_q.withQuotaRequests != nil,
+			_q.withMentorReviewedQuotaRequests != nil,
+			_q.withTeacherReviewedQuotaRequests != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -628,6 +737,31 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 		if err := _q.loadAPIKeyAudits(ctx, query, nodes,
 			func(n *User) { n.Edges.APIKeyAudits = []*APIKeyAudit{} },
 			func(n *User, e *APIKeyAudit) { n.Edges.APIKeyAudits = append(n.Edges.APIKeyAudits, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withQuotaRequests; query != nil {
+		if err := _q.loadQuotaRequests(ctx, query, nodes,
+			func(n *User) { n.Edges.QuotaRequests = []*APIKeyQuotaRequest{} },
+			func(n *User, e *APIKeyQuotaRequest) { n.Edges.QuotaRequests = append(n.Edges.QuotaRequests, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withMentorReviewedQuotaRequests; query != nil {
+		if err := _q.loadMentorReviewedQuotaRequests(ctx, query, nodes,
+			func(n *User) { n.Edges.MentorReviewedQuotaRequests = []*APIKeyQuotaRequest{} },
+			func(n *User, e *APIKeyQuotaRequest) {
+				n.Edges.MentorReviewedQuotaRequests = append(n.Edges.MentorReviewedQuotaRequests, e)
+			}); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withTeacherReviewedQuotaRequests; query != nil {
+		if err := _q.loadTeacherReviewedQuotaRequests(ctx, query, nodes,
+			func(n *User) { n.Edges.TeacherReviewedQuotaRequests = []*APIKeyQuotaRequest{} },
+			func(n *User, e *APIKeyQuotaRequest) {
+				n.Edges.TeacherReviewedQuotaRequests = append(n.Edges.TeacherReviewedQuotaRequests, e)
+			}); err != nil {
 			return nil, err
 		}
 	}
@@ -812,6 +946,102 @@ func (_q *UserQuery) loadAPIKeyAudits(ctx context.Context, query *APIKeyAuditQue
 		node, ok := nodeids[fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "actor_user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadQuotaRequests(ctx context.Context, query *APIKeyQuotaRequestQuery, nodes []*User, init func(*User), assign func(*User, *APIKeyQuotaRequest)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(apikeyquotarequest.FieldOwnerUserID)
+	}
+	query.Where(predicate.APIKeyQuotaRequest(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.QuotaRequestsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.OwnerUserID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "owner_user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadMentorReviewedQuotaRequests(ctx context.Context, query *APIKeyQuotaRequestQuery, nodes []*User, init func(*User), assign func(*User, *APIKeyQuotaRequest)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(apikeyquotarequest.FieldMentorReviewerID)
+	}
+	query.Where(predicate.APIKeyQuotaRequest(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.MentorReviewedQuotaRequestsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.MentorReviewerID
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "mentor_reviewer_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "mentor_reviewer_id" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadTeacherReviewedQuotaRequests(ctx context.Context, query *APIKeyQuotaRequestQuery, nodes []*User, init func(*User), assign func(*User, *APIKeyQuotaRequest)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(apikeyquotarequest.FieldTeacherReviewerID)
+	}
+	query.Where(predicate.APIKeyQuotaRequest(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.TeacherReviewedQuotaRequestsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.TeacherReviewerID
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "teacher_reviewer_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "teacher_reviewer_id" returned %v for node %v`, *fk, n.ID)
 		}
 		assign(node, n)
 	}

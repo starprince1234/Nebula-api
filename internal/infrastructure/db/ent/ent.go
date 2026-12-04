@@ -16,6 +16,7 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymodel"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymonthcreditbucket"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycall"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycallattempt"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/maintenancestate"
@@ -99,6 +100,7 @@ func checkColumn(t, c string) error {
 			apikeyaudit.Table:              apikeyaudit.ValidColumn,
 			apikeymodel.Table:              apikeymodel.ValidColumn,
 			apikeymonthcreditbucket.Table:  apikeymonthcreditbucket.ValidColumn,
+			apikeyquotarequest.Table:       apikeyquotarequest.ValidColumn,
 			gatewaycall.Table:              gatewaycall.ValidColumn,
 			gatewaycallattempt.Table:       gatewaycallattempt.ValidColumn,
 			maintenancestate.Table:         maintenancestate.ValidColumn,

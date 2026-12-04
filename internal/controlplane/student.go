@@ -77,6 +77,7 @@ func (s *Service) StudentProjects(ctx context.Context, organizationID uuid.UUID)
 	if len(projectIDs) > 0 {
 		members, err := s.db.ProjectMember.Query().Where(
 			projectmember.ProjectIDIn(projectIDs...),
+			projectmember.StatusEQ(projectmember.StatusActive),
 			projectmember.HasUserWith(
 				user.RoleEQ(user.RoleMentor),
 				user.StatusEQ(user.StatusActive),
@@ -165,6 +166,7 @@ func (s *Service) SubmitAPIKey(ctx context.Context, studentID uuid.UUID, input S
 	}
 	hasMentor, err := tx.ProjectMember.Query().Where(
 		projectmember.ProjectIDEQ(targetProject.ID),
+		projectmember.StatusEQ(projectmember.StatusActive),
 		projectmember.HasUserWith(
 			user.RoleEQ(user.RoleMentor),
 			user.StatusEQ(user.StatusActive),

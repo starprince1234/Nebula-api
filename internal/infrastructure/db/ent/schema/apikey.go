@@ -75,6 +75,7 @@ func (APIKey) Edges() []ent.Edge {
 		edge.To("models", APIKeyModel.Type),
 		edge.To("audits", APIKeyAudit.Type),
 		edge.To("credit_buckets", APIKeyMonthCreditBucket.Type),
+		edge.To("quota_requests", APIKeyQuotaRequest.Type),
 	}
 }
 

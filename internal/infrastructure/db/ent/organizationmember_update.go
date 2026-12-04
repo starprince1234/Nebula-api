@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
@@ -27,6 +28,26 @@ func (_u *OrganizationMemberUpdate) Where(ps ...predicate.OrganizationMember) *O
 	return _u
 }
 
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *OrganizationMemberUpdate) SetUpdatedAt(v time.Time) *OrganizationMemberUpdate {
+	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetStatus sets the "status" field.
+func (_u *OrganizationMemberUpdate) SetStatus(v organizationmember.Status) *OrganizationMemberUpdate {
+	_u.mutation.SetStatus(v)
+	return _u
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_u *OrganizationMemberUpdate) SetNillableStatus(v *organizationmember.Status) *OrganizationMemberUpdate {
+	if v != nil {
+		_u.SetStatus(*v)
+	}
+	return _u
+}
+
 // Mutation returns the OrganizationMemberMutation object of the builder.
 func (_u *OrganizationMemberUpdate) Mutation() *OrganizationMemberMutation {
 	return _u.mutation
@@ -34,6 +55,7 @@ func (_u *OrganizationMemberUpdate) Mutation() *OrganizationMemberMutation {
 
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *OrganizationMemberUpdate) Save(ctx context.Context) (int, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -59,8 +81,21 @@ func (_u *OrganizationMemberUpdate) ExecX(ctx context.Context) {
 	}
 }
 
+// defaults sets the default values of the builder before save.
+func (_u *OrganizationMemberUpdate) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := organizationmember.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
+	}
+}
+
 // check runs all checks and user-defined validators on the builder.
 func (_u *OrganizationMemberUpdate) check() error {
+	if v, ok := _u.mutation.Status(); ok {
+		if err := organizationmember.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "OrganizationMember.status": %w`, err)}
+		}
+	}
 	if _u.mutation.OrganizationCleared() && len(_u.mutation.OrganizationIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "OrganizationMember.organization"`)
 	}
@@ -82,6 +117,12 @@ func (_u *OrganizationMemberUpdate) sqlSave(ctx context.Context) (_node int, err
 			}
 		}
 	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(organizationmember.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.Status(); ok {
+		_spec.SetField(organizationmember.FieldStatus, field.TypeEnum, value)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{organizationmember.Label}
@@ -100,6 +141,26 @@ type OrganizationMemberUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *OrganizationMemberMutation
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *OrganizationMemberUpdateOne) SetUpdatedAt(v time.Time) *OrganizationMemberUpdateOne {
+	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetStatus sets the "status" field.
+func (_u *OrganizationMemberUpdateOne) SetStatus(v organizationmember.Status) *OrganizationMemberUpdateOne {
+	_u.mutation.SetStatus(v)
+	return _u
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_u *OrganizationMemberUpdateOne) SetNillableStatus(v *organizationmember.Status) *OrganizationMemberUpdateOne {
+	if v != nil {
+		_u.SetStatus(*v)
+	}
+	return _u
 }
 
 // Mutation returns the OrganizationMemberMutation object of the builder.
@@ -122,6 +183,7 @@ func (_u *OrganizationMemberUpdateOne) Select(field string, fields ...string) *O
 
 // Save executes the query and returns the updated OrganizationMember entity.
 func (_u *OrganizationMemberUpdateOne) Save(ctx context.Context) (*OrganizationMember, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -147,8 +209,21 @@ func (_u *OrganizationMemberUpdateOne) ExecX(ctx context.Context) {
 	}
 }
 
+// defaults sets the default values of the builder before save.
+func (_u *OrganizationMemberUpdateOne) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := organizationmember.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
+	}
+}
+
 // check runs all checks and user-defined validators on the builder.
 func (_u *OrganizationMemberUpdateOne) check() error {
+	if v, ok := _u.mutation.Status(); ok {
+		if err := organizationmember.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "OrganizationMember.status": %w`, err)}
+		}
+	}
 	if _u.mutation.OrganizationCleared() && len(_u.mutation.OrganizationIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "OrganizationMember.organization"`)
 	}
@@ -186,6 +261,12 @@ func (_u *OrganizationMemberUpdateOne) sqlSave(ctx context.Context) (_node *Orga
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(organizationmember.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.Status(); ok {
+		_spec.SetField(organizationmember.FieldStatus, field.TypeEnum, value)
 	}
 	_node = &OrganizationMember{config: _u.config}
 	_spec.Assign = _node.assignValues

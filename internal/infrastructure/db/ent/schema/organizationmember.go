@@ -19,13 +19,14 @@ func (OrganizationMember) Annotations() []entschema.Annotation {
 }
 
 func (OrganizationMember) Mixin() []ent.Mixin {
-	return []ent.Mixin{UUIDMixin{}, CreatedAtMixin{}}
+	return []ent.Mixin{UUIDMixin{}, TimeMixin{}}
 }
 
 func (OrganizationMember) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("organization_id", uuid.UUID{}).Immutable(),
 		field.UUID("user_id", uuid.UUID{}).Immutable(),
+		field.Enum("status").Values("active", "inactive").Default("active"),
 	}
 }
 
@@ -51,6 +52,7 @@ func (OrganizationMember) Edges() []ent.Edge {
 func (OrganizationMember) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("organization_id", "user_id").Unique(),
+		index.Fields("organization_id", "status"),
 		index.Fields("user_id"),
 	}
 }

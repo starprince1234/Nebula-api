@@ -645,3 +645,167 @@ func (s *Server) reviewKeyAsTeacher(approve bool) gin.HandlerFunc {
 		c.Status(http.StatusNoContent)
 	}
 }
+
+func optionalQueryPtr(c *gin.Context, key string) *string {
+	raw := strings.TrimSpace(c.Query(key))
+	if raw == "" {
+		return nil
+	}
+	return &raw
+}
+
+func (s *Server) teacherUsers(c *gin.Context) {
+	rows, err := s.service.TeacherUsers(
+		c.Request.Context(),
+		optionalQueryPtr(c, "role"),
+		optionalQueryPtr(c, "status"),
+		c.Query("q"),
+	)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respondList(c, rows)
+}
+
+func (s *Server) updateUserStatus(c *gin.Context) {
+	userID, ok := pathID(c, "user_id")
+	if !ok {
+		return
+	}
+	var input struct {
+		Status string `json:"status" binding:"required"`
+	}
+	if !bindJSON(c, &input) {
+		return
+	}
+	view, err := s.service.UpdateUserStatus(c.Request.Context(), identity(c).UserID, userID, input.Status)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respond(c, http.StatusOK, view)
+}
+
+func (s *Server) organizationMembers(c *gin.Context) {
+	organizationID, ok := pathID(c, "organization_id")
+	if !ok {
+		return
+	}
+	rows, err := s.service.OrganizationMembers(
+		c.Request.Context(), organizationID, optionalQueryPtr(c, "status"),
+	)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respondList(c, rows)
+}
+
+func (s *Server) updateOrganizationMemberStatus(c *gin.Context) {
+	organizationID, ok := pathID(c, "organization_id")
+	if !ok {
+		return
+	}
+	userID, ok := pathID(c, "user_id")
+	if !ok {
+		return
+	}
+	var input struct {
+		Status string `json:"status" binding:"required"`
+	}
+	if !bindJSON(c, &input) {
+		return
+	}
+	view, err := s.service.UpdateOrganizationMemberStatus(c.Request.Context(), organizationID, userID, input.Status)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respond(c, http.StatusOK, view)
+}
+
+func (s *Server) projectMembers(c *gin.Context) {
+	projectID, ok := pathID(c, "project_id")
+	if !ok {
+		return
+	}
+	rows, err := s.service.ProjectMembers(
+		c.Request.Context(), projectID, optionalQueryPtr(c, "status"),
+	)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respondList(c, rows)
+}
+
+func (s *Server) updateProjectMemberStatus(c *gin.Context) {
+	projectID, ok := pathID(c, "project_id")
+	if !ok {
+		return
+	}
+	userID, ok := pathID(c, "user_id")
+	if !ok {
+		return
+	}
+	var input struct {
+		Status string `json:"status" binding:"required"`
+	}
+	if !bindJSON(c, &input) {
+		return
+	}
+	view, err := s.service.UpdateProjectMemberStatus(c.Request.Context(), projectID, userID, input.Status)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respond(c, http.StatusOK, view)
+}
+
+func (s *Server) teacherQuotaRequests(c *gin.Context) {
+	rows, err := s.service.TeacherQuotaRequests(c.Request.Context(), optionalQueryPtr(c, "status"))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respondList(c, rows)
+}
+
+func (s *Server) reviewQuotaRequestAsTeacher(approve bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		requestID, ok := pathID(c, "request_id")
+		if !ok {
+			return
+		}
+		var input struct {
+			Comment        string `json:"comment"`
+			MonthlyCredits string `json:"monthly_credits"`
+		}
+		if c.Request.ContentLength != 0 {
+			if !bindJSON(c, &input) {
+				return
+			}
+		}
+		var quota []int64
+		if approve && strings.TrimSpace(input.MonthlyCredits) == "" {
+			writeError(c, domain.NewError(domain.CodeValidation, "monthly_credits is required"))
+			return
+		}
+		if approve {
+			value, err := domain.ParseCredits(input.MonthlyCredits)
+			if err != nil {
+				writeError(c, err)
+				return
+			}
+			quota = []int64{value}
+		}
+		if err := s.service.ReviewQuotaRequestAsTeacher(
+			c.Request.Context(), identity(c).UserID, requestID, approve, input.Comment, quota...,
+		); err != nil {
+			writeError(c, err)
+			return
+		}
+		c.Status(http.StatusNoContent)
+	}
+}

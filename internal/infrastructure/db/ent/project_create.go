@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikey"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymonthcreditbucket"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/mentorprojectapplication"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organization"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/project"
@@ -201,6 +202,21 @@ func (_c *ProjectCreate) AddAPIKeyCreditBuckets(v ...*APIKeyMonthCreditBucket) *
 		ids[i] = v[i].ID
 	}
 	return _c.AddAPIKeyCreditBucketIDs(ids...)
+}
+
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_c *ProjectCreate) AddQuotaRequestIDs(ids ...uuid.UUID) *ProjectCreate {
+	_c.mutation.AddQuotaRequestIDs(ids...)
+	return _c
+}
+
+// AddQuotaRequests adds the "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_c *ProjectCreate) AddQuotaRequests(v ...*APIKeyQuotaRequest) *ProjectCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddQuotaRequestIDs(ids...)
 }
 
 // Mutation returns the ProjectMutation object of the builder.
@@ -452,6 +468,22 @@ func (_c *ProjectCreate) createSpec() (*Project, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(apikeymonthcreditbucket.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.QuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   project.QuotaRequestsTable,
+			Columns: []string{project.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

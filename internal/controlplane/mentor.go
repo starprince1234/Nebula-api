@@ -19,7 +19,10 @@ import (
 func (s *Service) MentorOrganizations(ctx context.Context, mentorID uuid.UUID) ([]OrganizationView, error) {
 	rows, err := s.db.Organization.Query().Where(
 		organization.StatusEQ(organization.StatusActive),
-		organization.HasMembershipsWith(organizationmember.UserIDEQ(mentorID)),
+		organization.HasMembershipsWith(
+			organizationmember.UserIDEQ(mentorID),
+			organizationmember.StatusEQ(organizationmember.StatusActive),
+		),
 	).Order(ent.Asc(organization.FieldName)).All(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "list mentor organizations", err)
@@ -35,6 +38,7 @@ func (s *Service) MentorProjects(ctx context.Context, mentorID, organizationID u
 	member, err := s.db.OrganizationMember.Query().Where(
 		organizationmember.OrganizationIDEQ(organizationID),
 		organizationmember.UserIDEQ(mentorID),
+		organizationmember.StatusEQ(organizationmember.StatusActive),
 	).Exist(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "query organization membership", err)
@@ -59,6 +63,7 @@ func (s *Service) MentorProjects(ctx context.Context, mentorID, organizationID u
 		memberships, err := s.db.ProjectMember.Query().Where(
 			projectmember.ProjectIDIn(projectIDs...),
 			projectmember.UserIDEQ(mentorID),
+			projectmember.StatusEQ(projectmember.StatusActive),
 		).All(ctx)
 		if err != nil {
 			return nil, domain.WrapError(domain.CodeDependencyUnavailable, "query mentor projects", err)
@@ -108,6 +113,7 @@ func (s *Service) ApplyMentorProject(ctx context.Context, mentorID, projectID uu
 	isOrganizationMember, err := s.db.OrganizationMember.Query().Where(
 		organizationmember.OrganizationIDEQ(target.OrganizationID),
 		organizationmember.UserIDEQ(mentorID),
+		organizationmember.StatusEQ(organizationmember.StatusActive),
 	).Exist(ctx)
 	if err != nil {
 		return MentorProjectApplicationView{}, domain.WrapError(domain.CodeDependencyUnavailable, "query mentor organization", err)
@@ -118,6 +124,7 @@ func (s *Service) ApplyMentorProject(ctx context.Context, mentorID, projectID uu
 	isProjectMember, err := s.db.ProjectMember.Query().Where(
 		projectmember.ProjectIDEQ(projectID),
 		projectmember.UserIDEQ(mentorID),
+		projectmember.StatusEQ(projectmember.StatusActive),
 	).Exist(ctx)
 	if err != nil {
 		return MentorProjectApplicationView{}, domain.WrapError(domain.CodeDependencyUnavailable, "query project membership", err)
@@ -237,6 +244,7 @@ func (s *Service) ReviewKeyAsMentor(ctx context.Context, mentorID, keyID uuid.UU
 	responsible, err := tx.ProjectMember.Query().Where(
 		projectmember.ProjectIDEQ(key.ProjectID),
 		projectmember.UserIDEQ(mentorID),
+		projectmember.StatusEQ(projectmember.StatusActive),
 	).Exist(ctx)
 	if err != nil {
 		return domain.WrapError(domain.CodeDependencyUnavailable, "query mentor responsibility", err)
@@ -283,6 +291,7 @@ func (s *Service) MentorActiveKeys(ctx context.Context, mentorID, projectID uuid
 	responsible, err := s.db.ProjectMember.Query().Where(
 		projectmember.ProjectIDEQ(projectID),
 		projectmember.UserIDEQ(mentorID),
+		projectmember.StatusEQ(projectmember.StatusActive),
 	).Exist(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "query mentor responsibility", err)
@@ -321,6 +330,7 @@ func (s *Service) RevokeKeyAsMentor(ctx context.Context, mentorID, keyID uuid.UU
 func (s *Service) mentorProjectIDs(ctx context.Context, mentorID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := s.db.ProjectMember.Query().Where(
 		projectmember.UserIDEQ(mentorID),
+		projectmember.StatusEQ(projectmember.StatusActive),
 	).All(ctx)
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeDependencyUnavailable, "query mentor projects", err)

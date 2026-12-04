@@ -19,13 +19,14 @@ func (ProjectMember) Annotations() []entschema.Annotation {
 }
 
 func (ProjectMember) Mixin() []ent.Mixin {
-	return []ent.Mixin{UUIDMixin{}, CreatedAtMixin{}}
+	return []ent.Mixin{UUIDMixin{}, TimeMixin{}}
 }
 
 func (ProjectMember) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("project_id", uuid.UUID{}).Immutable(),
 		field.UUID("user_id", uuid.UUID{}).Immutable(),
+		field.Enum("status").Values("active", "inactive").Default("active"),
 	}
 }
 
@@ -51,6 +52,7 @@ func (ProjectMember) Edges() []ent.Edge {
 func (ProjectMember) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("project_id", "user_id").Unique(),
+		index.Fields("project_id", "status"),
 		index.Fields("user_id"),
 	}
 }

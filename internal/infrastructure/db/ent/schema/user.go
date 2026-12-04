@@ -46,6 +46,9 @@ func (User) Edges() []ent.Edge {
 		edge.To("reviewed_project_applications", MentorProjectApplication.Type),
 		edge.To("api_keys", APIKey.Type),
 		edge.To("api_key_audits", APIKeyAudit.Type),
+		edge.To("quota_requests", APIKeyQuotaRequest.Type),
+		edge.To("mentor_reviewed_quota_requests", APIKeyQuotaRequest.Type),
+		edge.To("teacher_reviewed_quota_requests", APIKeyQuotaRequest.Type),
 	}
 }
 

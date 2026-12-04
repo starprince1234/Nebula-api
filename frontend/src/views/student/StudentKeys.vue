@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { studentAPI } from '../../api/student'
-import type { ApiKey, Model, Organization, Project, RequestedModel } from '../../api/types'
+import type { ApiKey, Model, Organization, Project, QuotaRequest, RequestedModel } from '../../api/types'
 import { APIError } from '../../api/client'
 import StatusProgress from '../../components/StatusProgress.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
@@ -11,9 +11,10 @@ import { useLoadState } from '../../composables/useLoadState'
 import { useToast } from '../../composables/useToast'
 import { changedApiKeyID } from '../../utils/keyStatusEvents'
 
-const orgs = ref<Organization[]>([]), projects = ref<Project[]>([]), models = ref<Model[]>([]), keys = ref<ApiKey[]>([])
+const orgs = ref<Organization[]>([]), projects = ref<Project[]>([]), models = ref<Model[]>([]), keys = ref<ApiKey[]>([]), quotaRequests = ref<QuotaRequest[]>([])
 const detail = ref<ApiKey | null>(null), secret = ref(''), copied = ref(false), claimConfirm = ref<ApiKey | null>(null)
 const modelDialog = ref(false), marketOpen = ref(false), error = ref(''), modelError = ref(''), claimError = ref('')
+const quotaTarget = ref<ApiKey | null>(null), quotaError = ref(''), quotaForm = reactive({ requested_monthly_credits: '', reason: '' })
 const modelQuery = ref(''), marketPage = ref(1), nameTouched = ref(false), creditsTouched = ref(false)
 const toast = useToast(), loadState = useLoadState()
 const form = reactive({ organization_id: '', project_id: '', models: [] as RequestedModel[], name: '', requested_monthly_credits: '2000.000' })
@@ -40,7 +41,16 @@ async function load() {
   if (loadFlight) return loadFlight
   loadFlight = loadState.run(async () => {
     try {
-      [orgs.value, models.value, keys.value] = await Promise.all([studentAPI.organizations(), studentAPI.models(), studentAPI.keys()])
+      const [orgList, modelList, keyList, quotaList] = await Promise.all([
+        studentAPI.organizations(),
+        studentAPI.models(),
+        studentAPI.keys(),
+        studentAPI.quotaRequests(),
+      ])
+      orgs.value = orgList
+      models.value = modelList
+      keys.value = keyList
+      quotaRequests.value = quotaList
       error.value = ''
     } catch (caught) {
       error.value = msg(caught)
@@ -70,11 +80,39 @@ async function show(id: string) { try { detail.value = await studentAPI.key(id);
 async function claim() { if (!claimConfirm.value) return; claimError.value = ''; try { const result = await studentAPI.claim(claimConfirm.value.id); secret.value = result.api_key; detail.value = claimConfirm.value; claimConfirm.value = null; keys.value = await studentAPI.keys() } catch (caught) { claimError.value = msg(caught) } }
 async function copy() { try { await navigator.clipboard.writeText(secret.value); copied.value = true; toast.success('已复制密钥') } catch { toast.error('复制失败，请手动复制') } }
 function closeSecret() { if (secret.value && !copied.value && !confirm('密钥尚未复制，关闭后无法再次查看。确定关闭？')) return; secret.value = ''; detail.value = null }
+function openQuotaDialog(key: ApiKey) {
+  quotaError.value = ''
+  quotaForm.requested_monthly_credits = key.monthly_credits ?? key.requested_monthly_credits ?? ''
+  quotaForm.reason = ''
+  quotaTarget.value = key
+}
+async function submitQuotaRequest() {
+  if (!quotaTarget.value) return
+  if (!quotaForm.requested_monthly_credits.trim() || !quotaForm.reason.trim()) {
+    quotaError.value = '请填写申请月额度和增额原因'
+    return
+  }
+  try {
+    await studentAPI.requestQuota(quotaTarget.value.id, {
+      requested_monthly_credits: quotaForm.requested_monthly_credits.trim(),
+      reason: quotaForm.reason.trim(),
+    })
+    quotaTarget.value = null
+    quotaError.value = ''
+    quotaRequests.value = await studentAPI.quotaRequests()
+    window.dispatchEvent(new CustomEvent('nebula:refresh'))
+    toast.success('增额申请已提交')
+  } catch (caught) {
+    quotaError.value = msg(caught)
+  }
+}
 async function refresh(event: Event) {
   const payload = (event as CustomEvent).detail
   if (payload?.event === 'api_key.status_changed') {
     const changedID = changedApiKeyID(keys.value, payload.data)
-    try { keys.value = await studentAPI.keys() } catch (caught) { error.value = msg(caught) }
+    try {
+      [keys.value, quotaRequests.value] = await Promise.all([studentAPI.keys(), studentAPI.quotaRequests()])
+    } catch (caught) { error.value = msg(caught) }
     if (changedID) await show(changedID)
     return
   }
@@ -122,7 +160,21 @@ onBeforeUnmount(() => window.removeEventListener('nebula:refresh', refresh))
           <article v-for="key in keys" :key="key.id" class="key-card">
             <div class="row"><div><strong>{{ key.name }}</strong><p class="muted">{{ key.project.name }} · 申请 {{ key.requested_monthly_credits }} credits</p></div><StatusBadge :status="key.status" /></div>
             <StatusProgress :current="key.progress.current" :completed="key.progress.completed_steps" />
-            <div class="actions"><button class="button ghost" @click="show(key.id)">审核状态</button><button v-if="key.status === 'approved'" class="button primary" @click="claimError = ''; claimConfirm = key">一次性领取</button></div>
+            <div class="actions"><button class="button ghost" @click="show(key.id)">审核状态</button><button v-if="key.status === 'active'" class="button secondary" @click="openQuotaDialog(key)">申请增额</button><button v-if="key.status === 'approved'" class="button primary" @click="claimError = ''; claimConfirm = key">一次性领取</button></div>
+          </article>
+          <h2>增额申请记录</h2>
+          <div v-if="!quotaRequests.length" class="empty">暂无增额申请</div>
+          <article v-for="req in quotaRequests" :key="req.id" class="key-card">
+            <div class="row">
+              <div>
+                <strong>{{ req.api_key_name }}</strong>
+                <p class="muted">{{ req.project_name }} · 当前 {{ req.current_monthly_credits ?? '—' }} → 申请 {{ req.requested_monthly_credits }} credits</p>
+              </div>
+              <StatusBadge :status="req.status" />
+            </div>
+            <p class="muted">原因：{{ req.reason }}</p>
+            <p v-if="req.mentor_monthly_credits || req.final_monthly_credits" class="muted">导师审核 {{ req.mentor_monthly_credits ?? '—' }} · 最终额度 {{ req.final_monthly_credits ?? '—' }} credits</p>
+            <p v-if="req.mentor_comment || req.teacher_comment" class="muted">{{ req.teacher_comment || req.mentor_comment }}</p>
           </article>
         </section>
       </div>
@@ -140,6 +192,15 @@ onBeforeUnmount(() => window.removeEventListener('nebula:refresh', refresh))
       <p v-if="claimError" class="error banner">{{ claimError }}</p>
       <p>完整 API Key 仅显示一次。</p>
       <button class="button primary" @click="claim">确认领取</button>
+    </AppDialog>
+    <AppDialog :open="Boolean(quotaTarget)" :title="`申请月度增额 · ${quotaTarget?.name || ''}`" @update:open="quotaTarget = $event ? quotaTarget : null">
+      <p v-if="quotaError" class="error banner">{{ quotaError }}</p>
+      <p v-if="quotaTarget" class="muted">当前月额度：{{ quotaTarget.monthly_credits ?? '—' }} credits · 项目总额度：{{ quotaTarget.project.monthly_credit_quota }} credits</p>
+      <form @submit.prevent="submitQuotaRequest">
+        <label>期望新月额度（credits）<input v-model="quotaForm.requested_monthly_credits" inputmode="decimal" required /></label>
+        <label>增额原因<textarea v-model="quotaForm.reason" rows="3" maxlength="1000" required placeholder="说明预计模型调用需求与增额原因" /></label>
+        <div class="actions"><button class="button primary">提交增额申请</button></div>
+      </form>
     </AppDialog>
     <AppDialog :open="Boolean(detail)" :title="secret ? '立即保存 API Key' : '申请详情'" @update:open="$event ? null : (secret ? closeSecret() : detail = null)">
       <template v-if="secret"><p class="secret">{{ secret }}</p><button class="button secondary" @click="copy">{{ copied ? '已复制' : '复制密钥' }}</button></template>

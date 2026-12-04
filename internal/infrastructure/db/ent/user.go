@@ -52,9 +52,15 @@ type UserEdges struct {
 	APIKeys []*APIKey `json:"api_keys,omitempty"`
 	// APIKeyAudits holds the value of the api_key_audits edge.
 	APIKeyAudits []*APIKeyAudit `json:"api_key_audits,omitempty"`
+	// QuotaRequests holds the value of the quota_requests edge.
+	QuotaRequests []*APIKeyQuotaRequest `json:"quota_requests,omitempty"`
+	// MentorReviewedQuotaRequests holds the value of the mentor_reviewed_quota_requests edge.
+	MentorReviewedQuotaRequests []*APIKeyQuotaRequest `json:"mentor_reviewed_quota_requests,omitempty"`
+	// TeacherReviewedQuotaRequests holds the value of the teacher_reviewed_quota_requests edge.
+	TeacherReviewedQuotaRequests []*APIKeyQuotaRequest `json:"teacher_reviewed_quota_requests,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [6]bool
+	loadedTypes [9]bool
 }
 
 // OrganizationMembershipsOrErr returns the OrganizationMemberships value or an error if the edge
@@ -109,6 +115,33 @@ func (e UserEdges) APIKeyAuditsOrErr() ([]*APIKeyAudit, error) {
 		return e.APIKeyAudits, nil
 	}
 	return nil, &NotLoadedError{edge: "api_key_audits"}
+}
+
+// QuotaRequestsOrErr returns the QuotaRequests value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) QuotaRequestsOrErr() ([]*APIKeyQuotaRequest, error) {
+	if e.loadedTypes[6] {
+		return e.QuotaRequests, nil
+	}
+	return nil, &NotLoadedError{edge: "quota_requests"}
+}
+
+// MentorReviewedQuotaRequestsOrErr returns the MentorReviewedQuotaRequests value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) MentorReviewedQuotaRequestsOrErr() ([]*APIKeyQuotaRequest, error) {
+	if e.loadedTypes[7] {
+		return e.MentorReviewedQuotaRequests, nil
+	}
+	return nil, &NotLoadedError{edge: "mentor_reviewed_quota_requests"}
+}
+
+// TeacherReviewedQuotaRequestsOrErr returns the TeacherReviewedQuotaRequests value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) TeacherReviewedQuotaRequestsOrErr() ([]*APIKeyQuotaRequest, error) {
+	if e.loadedTypes[8] {
+		return e.TeacherReviewedQuotaRequests, nil
+	}
+	return nil, &NotLoadedError{edge: "teacher_reviewed_quota_requests"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -226,6 +259,21 @@ func (_m *User) QueryAPIKeys() *APIKeyQuery {
 // QueryAPIKeyAudits queries the "api_key_audits" edge of the User entity.
 func (_m *User) QueryAPIKeyAudits() *APIKeyAuditQuery {
 	return NewUserClient(_m.config).QueryAPIKeyAudits(_m)
+}
+
+// QueryQuotaRequests queries the "quota_requests" edge of the User entity.
+func (_m *User) QueryQuotaRequests() *APIKeyQuotaRequestQuery {
+	return NewUserClient(_m.config).QueryQuotaRequests(_m)
+}
+
+// QueryMentorReviewedQuotaRequests queries the "mentor_reviewed_quota_requests" edge of the User entity.
+func (_m *User) QueryMentorReviewedQuotaRequests() *APIKeyQuotaRequestQuery {
+	return NewUserClient(_m.config).QueryMentorReviewedQuotaRequests(_m)
+}
+
+// QueryTeacherReviewedQuotaRequests queries the "teacher_reviewed_quota_requests" edge of the User entity.
+func (_m *User) QueryTeacherReviewedQuotaRequests() *APIKeyQuotaRequestQuery {
+	return NewUserClient(_m.config).QueryTeacherReviewedQuotaRequests(_m)
 }
 
 // Update returns a builder for updating this User.

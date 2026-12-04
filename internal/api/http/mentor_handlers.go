@@ -147,3 +147,52 @@ func (s *Server) revokeKeyAsMentor(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+func (s *Server) mentorQuotaRequests(c *gin.Context) {
+	rows, err := s.service.MentorQuotaRequests(
+		c.Request.Context(), identity(c).UserID, optionalQueryPtr(c, "status"),
+	)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respondList(c, rows)
+}
+
+func (s *Server) reviewQuotaRequestAsMentor(approve bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		requestID, ok := pathID(c, "request_id")
+		if !ok {
+			return
+		}
+		var input struct {
+			Comment        string `json:"comment"`
+			MonthlyCredits string `json:"monthly_credits"`
+		}
+		if c.Request.ContentLength != 0 {
+			if !bindJSON(c, &input) {
+				return
+			}
+		}
+		var quota []int64
+		if approve && strings.TrimSpace(input.MonthlyCredits) == "" {
+			writeError(c, domain.NewError(domain.CodeValidation, "monthly_credits is required"))
+			return
+		}
+		if approve {
+			value, err := domain.ParseCredits(input.MonthlyCredits)
+			if err != nil {
+				writeError(c, err)
+				return
+			}
+			quota = []int64{value}
+		}
+		if err := s.service.ReviewQuotaRequestAsMentor(
+			c.Request.Context(), identity(c).UserID, requestID, approve, input.Comment, quota...,
+		); err != nil {
+			writeError(c, err)
+			return
+		}
+		c.Status(http.StatusNoContent)
+	}
+}

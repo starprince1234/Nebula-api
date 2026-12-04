@@ -13,6 +13,7 @@ import TeacherProjects from '../views/teacher/TeacherProjects.vue'
 import TeacherProviders from '../views/teacher/TeacherProviders.vue'
 import TeacherModels from '../views/teacher/TeacherModels.vue'
 import TeacherKeyReviews from '../views/teacher/TeacherKeyReviews.vue'
+import TeacherUsers from '../views/teacher/TeacherUsers.vue'
 import StudentUsage from '../views/student/StudentUsage.vue'
 import MentorCallLogs from '../views/mentor/MentorCallLogs.vue'
 import MentorInputMonitor from '../views/mentor/MentorInputMonitor.vue'
@@ -38,6 +39,7 @@ export const routes: RouteRecordRaw[] = [
     { path: 'teacher/providers', name: 'teacher-providers', component: TeacherProviders, meta: { role: 'teacher', title: '供应商管理' } },
     { path: 'teacher/models', name: 'teacher-models', component: TeacherModels, meta: { role: 'teacher', title: '模型管理' } },
     { path: 'teacher/key-reviews', name: 'teacher-key-reviews', component: TeacherKeyReviews, meta: { role: 'teacher', title: '审批密钥' } }
+    ,{ path: 'teacher/users', name: 'teacher-users', component: TeacherUsers, meta: { role: 'teacher', title: '用户管理' } }
     ,{ path: 'teacher/project-spend', name: 'teacher-project-spend', component: TeacherProjectSpend, meta: { role: 'teacher', title: '项目花费' } }
   ] }
 ]

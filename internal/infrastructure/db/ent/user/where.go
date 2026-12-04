@@ -534,6 +534,75 @@ func HasAPIKeyAuditsWith(preds ...predicate.APIKeyAudit) predicate.User {
 	})
 }
 
+// HasQuotaRequests applies the HasEdge predicate on the "quota_requests" edge.
+func HasQuotaRequests() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, QuotaRequestsTable, QuotaRequestsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasQuotaRequestsWith applies the HasEdge predicate on the "quota_requests" edge with a given conditions (other predicates).
+func HasQuotaRequestsWith(preds ...predicate.APIKeyQuotaRequest) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newQuotaRequestsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasMentorReviewedQuotaRequests applies the HasEdge predicate on the "mentor_reviewed_quota_requests" edge.
+func HasMentorReviewedQuotaRequests() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, MentorReviewedQuotaRequestsTable, MentorReviewedQuotaRequestsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasMentorReviewedQuotaRequestsWith applies the HasEdge predicate on the "mentor_reviewed_quota_requests" edge with a given conditions (other predicates).
+func HasMentorReviewedQuotaRequestsWith(preds ...predicate.APIKeyQuotaRequest) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newMentorReviewedQuotaRequestsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasTeacherReviewedQuotaRequests applies the HasEdge predicate on the "teacher_reviewed_quota_requests" edge.
+func HasTeacherReviewedQuotaRequests() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, TeacherReviewedQuotaRequestsTable, TeacherReviewedQuotaRequestsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasTeacherReviewedQuotaRequestsWith applies the HasEdge predicate on the "teacher_reviewed_quota_requests" edge with a given conditions (other predicates).
+func HasTeacherReviewedQuotaRequestsWith(preds ...predicate.APIKeyQuotaRequest) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newTeacherReviewedQuotaRequestsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // And groups predicates with the AND operator between them.
 func And(predicates ...predicate.User) predicate.User {
 	return predicate.User(sql.AndPredicates(predicates...))

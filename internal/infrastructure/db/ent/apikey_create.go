@@ -15,6 +15,7 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymodel"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymonthcreditbucket"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/project"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/user"
 )
@@ -241,6 +242,21 @@ func (_c *APIKeyCreate) AddCreditBuckets(v ...*APIKeyMonthCreditBucket) *APIKeyC
 		ids[i] = v[i].ID
 	}
 	return _c.AddCreditBucketIDs(ids...)
+}
+
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_c *APIKeyCreate) AddQuotaRequestIDs(ids ...uuid.UUID) *APIKeyCreate {
+	_c.mutation.AddQuotaRequestIDs(ids...)
+	return _c
+}
+
+// AddQuotaRequests adds the "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_c *APIKeyCreate) AddQuotaRequests(v ...*APIKeyQuotaRequest) *APIKeyCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddQuotaRequestIDs(ids...)
 }
 
 // Mutation returns the APIKeyMutation object of the builder.
@@ -509,6 +525,22 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(apikeymonthcreditbucket.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.QuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   apikey.QuotaRequestsTable,
+			Columns: []string{apikey.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

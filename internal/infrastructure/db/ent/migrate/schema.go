@@ -196,6 +196,97 @@ var (
 			},
 		},
 	}
+	// APIKeyQuotaRequestsColumns holds the columns for the "api_key_quota_requests" table.
+	APIKeyQuotaRequestsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "current_monthly_credits_milli", Type: field.TypeInt64},
+		{Name: "requested_monthly_credits_milli", Type: field.TypeInt64},
+		{Name: "mentor_approved_monthly_credits_milli", Type: field.TypeInt64, Nullable: true},
+		{Name: "teacher_approved_monthly_credits_milli", Type: field.TypeInt64, Nullable: true},
+		{Name: "reason", Type: field.TypeString, Size: 1000},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending_mentor", "pending_teacher", "approved", "rejected"}, Default: "pending_mentor"},
+		{Name: "mentor_reviewed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "mentor_comment", Type: field.TypeString, Nullable: true, Size: 1000},
+		{Name: "teacher_reviewed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "teacher_comment", Type: field.TypeString, Nullable: true, Size: 1000},
+		{Name: "api_key_id", Type: field.TypeUUID},
+		{Name: "organization_id", Type: field.TypeUUID},
+		{Name: "project_id", Type: field.TypeUUID},
+		{Name: "owner_user_id", Type: field.TypeUUID},
+		{Name: "mentor_reviewer_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "teacher_reviewer_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// APIKeyQuotaRequestsTable holds the schema information for the "api_key_quota_requests" table.
+	APIKeyQuotaRequestsTable = &schema.Table{
+		Name:       "api_key_quota_requests",
+		Columns:    APIKeyQuotaRequestsColumns,
+		PrimaryKey: []*schema.Column{APIKeyQuotaRequestsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "api_key_quota_requests_api_keys_quota_requests",
+				Columns:    []*schema.Column{APIKeyQuotaRequestsColumns[13]},
+				RefColumns: []*schema.Column{APIKeysColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "api_key_quota_requests_organizations_quota_requests",
+				Columns:    []*schema.Column{APIKeyQuotaRequestsColumns[14]},
+				RefColumns: []*schema.Column{OrganizationsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "api_key_quota_requests_projects_quota_requests",
+				Columns:    []*schema.Column{APIKeyQuotaRequestsColumns[15]},
+				RefColumns: []*schema.Column{ProjectsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "api_key_quota_requests_users_quota_requests",
+				Columns:    []*schema.Column{APIKeyQuotaRequestsColumns[16]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "api_key_quota_requests_users_mentor_reviewed_quota_requests",
+				Columns:    []*schema.Column{APIKeyQuotaRequestsColumns[17]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+			{
+				Symbol:     "api_key_quota_requests_users_teacher_reviewed_quota_requests",
+				Columns:    []*schema.Column{APIKeyQuotaRequestsColumns[18]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "apikeyquotarequest_api_key_id",
+				Unique:  true,
+				Columns: []*schema.Column{APIKeyQuotaRequestsColumns[13]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "status IN ('pending_mentor', 'pending_teacher')",
+				},
+			},
+			{
+				Name:    "apikeyquotarequest_status_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{APIKeyQuotaRequestsColumns[8], APIKeyQuotaRequestsColumns[1]},
+			},
+			{
+				Name:    "apikeyquotarequest_project_id_status_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{APIKeyQuotaRequestsColumns[15], APIKeyQuotaRequestsColumns[8], APIKeyQuotaRequestsColumns[1]},
+			},
+			{
+				Name:    "apikeyquotarequest_owner_user_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{APIKeyQuotaRequestsColumns[16], APIKeyQuotaRequestsColumns[1]},
+			},
+		},
+	}
 	// GatewayCallsColumns holds the columns for the "gateway_calls" table.
 	GatewayCallsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -612,6 +703,8 @@ var (
 	OrganizationMembersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "inactive"}, Default: "active"},
 		{Name: "organization_id", Type: field.TypeUUID},
 		{Name: "user_id", Type: field.TypeUUID},
 	}
@@ -623,13 +716,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "organization_members_organizations_memberships",
-				Columns:    []*schema.Column{OrganizationMembersColumns[2]},
+				Columns:    []*schema.Column{OrganizationMembersColumns[4]},
 				RefColumns: []*schema.Column{OrganizationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "organization_members_users_organization_memberships",
-				Columns:    []*schema.Column{OrganizationMembersColumns[3]},
+				Columns:    []*schema.Column{OrganizationMembersColumns[5]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -638,12 +731,17 @@ var (
 			{
 				Name:    "organizationmember_organization_id_user_id",
 				Unique:  true,
-				Columns: []*schema.Column{OrganizationMembersColumns[2], OrganizationMembersColumns[3]},
+				Columns: []*schema.Column{OrganizationMembersColumns[4], OrganizationMembersColumns[5]},
+			},
+			{
+				Name:    "organizationmember_organization_id_status",
+				Unique:  false,
+				Columns: []*schema.Column{OrganizationMembersColumns[4], OrganizationMembersColumns[3]},
 			},
 			{
 				Name:    "organizationmember_user_id",
 				Unique:  false,
-				Columns: []*schema.Column{OrganizationMembersColumns[3]},
+				Columns: []*schema.Column{OrganizationMembersColumns[5]},
 			},
 		},
 	}
@@ -688,6 +786,8 @@ var (
 	ProjectMembersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "inactive"}, Default: "active"},
 		{Name: "project_id", Type: field.TypeUUID},
 		{Name: "user_id", Type: field.TypeUUID},
 	}
@@ -699,13 +799,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "project_members_projects_memberships",
-				Columns:    []*schema.Column{ProjectMembersColumns[2]},
+				Columns:    []*schema.Column{ProjectMembersColumns[4]},
 				RefColumns: []*schema.Column{ProjectsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "project_members_users_project_memberships",
-				Columns:    []*schema.Column{ProjectMembersColumns[3]},
+				Columns:    []*schema.Column{ProjectMembersColumns[5]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -714,12 +814,17 @@ var (
 			{
 				Name:    "projectmember_project_id_user_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProjectMembersColumns[2], ProjectMembersColumns[3]},
+				Columns: []*schema.Column{ProjectMembersColumns[4], ProjectMembersColumns[5]},
+			},
+			{
+				Name:    "projectmember_project_id_status",
+				Unique:  false,
+				Columns: []*schema.Column{ProjectMembersColumns[4], ProjectMembersColumns[3]},
 			},
 			{
 				Name:    "projectmember_user_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProjectMembersColumns[3]},
+				Columns: []*schema.Column{ProjectMembersColumns[5]},
 			},
 		},
 	}
@@ -873,6 +978,7 @@ var (
 		APIKeyAuditsTable,
 		APIKeyModelsTable,
 		APIKeyMonthCreditBucketsTable,
+		APIKeyQuotaRequestsTable,
 		GatewayCallsTable,
 		GatewayCallAttemptsTable,
 		MaintenanceStateTable,
@@ -921,6 +1027,15 @@ func init() {
 	APIKeyMonthCreditBucketsTable.ForeignKeys[1].RefTable = ProjectsTable
 	APIKeyMonthCreditBucketsTable.Annotation = &entsql.Annotation{
 		Table: "api_key_month_credit_buckets",
+	}
+	APIKeyQuotaRequestsTable.ForeignKeys[0].RefTable = APIKeysTable
+	APIKeyQuotaRequestsTable.ForeignKeys[1].RefTable = OrganizationsTable
+	APIKeyQuotaRequestsTable.ForeignKeys[2].RefTable = ProjectsTable
+	APIKeyQuotaRequestsTable.ForeignKeys[3].RefTable = UsersTable
+	APIKeyQuotaRequestsTable.ForeignKeys[4].RefTable = UsersTable
+	APIKeyQuotaRequestsTable.ForeignKeys[5].RefTable = UsersTable
+	APIKeyQuotaRequestsTable.Annotation = &entsql.Annotation{
+		Table: "api_key_quota_requests",
 	}
 	GatewayCallsTable.Annotation = &entsql.Annotation{
 		Table: "gateway_calls",

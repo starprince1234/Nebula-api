@@ -18,6 +18,7 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymodel"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymonthcreditbucket"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/predicate"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/project"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/user"
@@ -35,6 +36,7 @@ type APIKeyQuery struct {
 	withModels        *APIKeyModelQuery
 	withAudits        *APIKeyAuditQuery
 	withCreditBuckets *APIKeyMonthCreditBucketQuery
+	withQuotaRequests *APIKeyQuotaRequestQuery
 	modifiers         []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -175,6 +177,28 @@ func (_q *APIKeyQuery) QueryCreditBuckets() *APIKeyMonthCreditBucketQuery {
 			sqlgraph.From(apikey.Table, apikey.FieldID, selector),
 			sqlgraph.To(apikeymonthcreditbucket.Table, apikeymonthcreditbucket.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, apikey.CreditBucketsTable, apikey.CreditBucketsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryQuotaRequests chains the current query on the "quota_requests" edge.
+func (_q *APIKeyQuery) QueryQuotaRequests() *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikey.Table, apikey.FieldID, selector),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, apikey.QuotaRequestsTable, apikey.QuotaRequestsColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -379,6 +403,7 @@ func (_q *APIKeyQuery) Clone() *APIKeyQuery {
 		withModels:        _q.withModels.Clone(),
 		withAudits:        _q.withAudits.Clone(),
 		withCreditBuckets: _q.withCreditBuckets.Clone(),
+		withQuotaRequests: _q.withQuotaRequests.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -437,6 +462,17 @@ func (_q *APIKeyQuery) WithCreditBuckets(opts ...func(*APIKeyMonthCreditBucketQu
 		opt(query)
 	}
 	_q.withCreditBuckets = query
+	return _q
+}
+
+// WithQuotaRequests tells the query-builder to eager-load the nodes that are connected to
+// the "quota_requests" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *APIKeyQuery) WithQuotaRequests(opts ...func(*APIKeyQuotaRequestQuery)) *APIKeyQuery {
+	query := (&APIKeyQuotaRequestClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withQuotaRequests = query
 	return _q
 }
 
@@ -518,12 +554,13 @@ func (_q *APIKeyQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*APIKe
 	var (
 		nodes       = []*APIKey{}
 		_spec       = _q.querySpec()
-		loadedTypes = [5]bool{
+		loadedTypes = [6]bool{
 			_q.withOwner != nil,
 			_q.withProject != nil,
 			_q.withModels != nil,
 			_q.withAudits != nil,
 			_q.withCreditBuckets != nil,
+			_q.withQuotaRequests != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -577,6 +614,13 @@ func (_q *APIKeyQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*APIKe
 		if err := _q.loadCreditBuckets(ctx, query, nodes,
 			func(n *APIKey) { n.Edges.CreditBuckets = []*APIKeyMonthCreditBucket{} },
 			func(n *APIKey, e *APIKeyMonthCreditBucket) { n.Edges.CreditBuckets = append(n.Edges.CreditBuckets, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withQuotaRequests; query != nil {
+		if err := _q.loadQuotaRequests(ctx, query, nodes,
+			func(n *APIKey) { n.Edges.QuotaRequests = []*APIKeyQuotaRequest{} },
+			func(n *APIKey, e *APIKeyQuotaRequest) { n.Edges.QuotaRequests = append(n.Edges.QuotaRequests, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -716,6 +760,36 @@ func (_q *APIKeyQuery) loadCreditBuckets(ctx context.Context, query *APIKeyMonth
 	}
 	query.Where(predicate.APIKeyMonthCreditBucket(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(apikey.CreditBucketsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.APIKeyID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "api_key_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *APIKeyQuery) loadQuotaRequests(ctx context.Context, query *APIKeyQuotaRequestQuery, nodes []*APIKey, init func(*APIKey), assign func(*APIKey, *APIKeyQuotaRequest)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*APIKey)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(apikeyquotarequest.FieldAPIKeyID)
+	}
+	query.Where(predicate.APIKeyQuotaRequest(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(apikey.QuotaRequestsColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {

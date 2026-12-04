@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikey"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/mentorprojectapplication"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organizationmember"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/projectmember"
@@ -194,6 +195,51 @@ func (_c *UserCreate) AddAPIKeyAudits(v ...*APIKeyAudit) *UserCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddAPIKeyAuditIDs(ids...)
+}
+
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_c *UserCreate) AddQuotaRequestIDs(ids ...uuid.UUID) *UserCreate {
+	_c.mutation.AddQuotaRequestIDs(ids...)
+	return _c
+}
+
+// AddQuotaRequests adds the "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_c *UserCreate) AddQuotaRequests(v ...*APIKeyQuotaRequest) *UserCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddQuotaRequestIDs(ids...)
+}
+
+// AddMentorReviewedQuotaRequestIDs adds the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_c *UserCreate) AddMentorReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserCreate {
+	_c.mutation.AddMentorReviewedQuotaRequestIDs(ids...)
+	return _c
+}
+
+// AddMentorReviewedQuotaRequests adds the "mentor_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_c *UserCreate) AddMentorReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddMentorReviewedQuotaRequestIDs(ids...)
+}
+
+// AddTeacherReviewedQuotaRequestIDs adds the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_c *UserCreate) AddTeacherReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserCreate {
+	_c.mutation.AddTeacherReviewedQuotaRequestIDs(ids...)
+	return _c
+}
+
+// AddTeacherReviewedQuotaRequests adds the "teacher_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_c *UserCreate) AddTeacherReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddTeacherReviewedQuotaRequestIDs(ids...)
 }
 
 // Mutation returns the UserMutation object of the builder.
@@ -449,6 +495,54 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(apikeyaudit.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.QuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.QuotaRequestsTable,
+			Columns: []string{user.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.MentorReviewedQuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.MentorReviewedQuotaRequestsTable,
+			Columns: []string{user.MentorReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.TeacherReviewedQuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.TeacherReviewedQuotaRequestsTable,
+			Columns: []string{user.TeacherReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

@@ -64,9 +64,11 @@ type APIKeyEdges struct {
 	Audits []*APIKeyAudit `json:"audits,omitempty"`
 	// CreditBuckets holds the value of the credit_buckets edge.
 	CreditBuckets []*APIKeyMonthCreditBucket `json:"credit_buckets,omitempty"`
+	// QuotaRequests holds the value of the quota_requests edge.
+	QuotaRequests []*APIKeyQuotaRequest `json:"quota_requests,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [5]bool
+	loadedTypes [6]bool
 }
 
 // OwnerOrErr returns the Owner value or an error if the edge
@@ -116,6 +118,15 @@ func (e APIKeyEdges) CreditBucketsOrErr() ([]*APIKeyMonthCreditBucket, error) {
 		return e.CreditBuckets, nil
 	}
 	return nil, &NotLoadedError{edge: "credit_buckets"}
+}
+
+// QuotaRequestsOrErr returns the QuotaRequests value or an error if the edge
+// was not loaded in eager-loading.
+func (e APIKeyEdges) QuotaRequestsOrErr() ([]*APIKeyQuotaRequest, error) {
+	if e.loadedTypes[5] {
+		return e.QuotaRequests, nil
+	}
+	return nil, &NotLoadedError{edge: "quota_requests"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -273,6 +284,11 @@ func (_m *APIKey) QueryAudits() *APIKeyAuditQuery {
 // QueryCreditBuckets queries the "credit_buckets" edge of the APIKey entity.
 func (_m *APIKey) QueryCreditBuckets() *APIKeyMonthCreditBucketQuery {
 	return NewAPIKeyClient(_m.config).QueryCreditBuckets(_m)
+}
+
+// QueryQuotaRequests queries the "quota_requests" edge of the APIKey entity.
+func (_m *APIKey) QueryQuotaRequests() *APIKeyQuotaRequestQuery {
+	return NewAPIKeyClient(_m.config).QueryQuotaRequests(_m)
 }
 
 // Update returns a builder for updating this APIKey.

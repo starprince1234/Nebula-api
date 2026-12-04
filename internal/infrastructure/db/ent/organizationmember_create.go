@@ -37,6 +37,20 @@ func (_c *OrganizationMemberCreate) SetNillableCreatedAt(v *time.Time) *Organiza
 	return _c
 }
 
+// SetUpdatedAt sets the "updated_at" field.
+func (_c *OrganizationMemberCreate) SetUpdatedAt(v time.Time) *OrganizationMemberCreate {
+	_c.mutation.SetUpdatedAt(v)
+	return _c
+}
+
+// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
+func (_c *OrganizationMemberCreate) SetNillableUpdatedAt(v *time.Time) *OrganizationMemberCreate {
+	if v != nil {
+		_c.SetUpdatedAt(*v)
+	}
+	return _c
+}
+
 // SetOrganizationID sets the "organization_id" field.
 func (_c *OrganizationMemberCreate) SetOrganizationID(v uuid.UUID) *OrganizationMemberCreate {
 	_c.mutation.SetOrganizationID(v)
@@ -46,6 +60,20 @@ func (_c *OrganizationMemberCreate) SetOrganizationID(v uuid.UUID) *Organization
 // SetUserID sets the "user_id" field.
 func (_c *OrganizationMemberCreate) SetUserID(v uuid.UUID) *OrganizationMemberCreate {
 	_c.mutation.SetUserID(v)
+	return _c
+}
+
+// SetStatus sets the "status" field.
+func (_c *OrganizationMemberCreate) SetStatus(v organizationmember.Status) *OrganizationMemberCreate {
+	_c.mutation.SetStatus(v)
+	return _c
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_c *OrganizationMemberCreate) SetNillableStatus(v *organizationmember.Status) *OrganizationMemberCreate {
+	if v != nil {
+		_c.SetStatus(*v)
+	}
 	return _c
 }
 
@@ -112,6 +140,14 @@ func (_c *OrganizationMemberCreate) defaults() {
 		v := organizationmember.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
 	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		v := organizationmember.DefaultUpdatedAt()
+		_c.mutation.SetUpdatedAt(v)
+	}
+	if _, ok := _c.mutation.Status(); !ok {
+		v := organizationmember.DefaultStatus
+		_c.mutation.SetStatus(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		v := organizationmember.DefaultID()
 		_c.mutation.SetID(v)
@@ -123,11 +159,22 @@ func (_c *OrganizationMemberCreate) check() error {
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "OrganizationMember.created_at"`)}
 	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "OrganizationMember.updated_at"`)}
+	}
 	if _, ok := _c.mutation.OrganizationID(); !ok {
 		return &ValidationError{Name: "organization_id", err: errors.New(`ent: missing required field "OrganizationMember.organization_id"`)}
 	}
 	if _, ok := _c.mutation.UserID(); !ok {
 		return &ValidationError{Name: "user_id", err: errors.New(`ent: missing required field "OrganizationMember.user_id"`)}
+	}
+	if _, ok := _c.mutation.Status(); !ok {
+		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "OrganizationMember.status"`)}
+	}
+	if v, ok := _c.mutation.Status(); ok {
+		if err := organizationmember.StatusValidator(v); err != nil {
+			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "OrganizationMember.status": %w`, err)}
+		}
 	}
 	if len(_c.mutation.OrganizationIDs()) == 0 {
 		return &ValidationError{Name: "organization", err: errors.New(`ent: missing required edge "OrganizationMember.organization"`)}
@@ -173,6 +220,14 @@ func (_c *OrganizationMemberCreate) createSpec() (*OrganizationMember, *sqlgraph
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(organizationmember.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
+	}
+	if value, ok := _c.mutation.UpdatedAt(); ok {
+		_spec.SetField(organizationmember.FieldUpdatedAt, field.TypeTime, value)
+		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.Status(); ok {
+		_spec.SetField(organizationmember.FieldStatus, field.TypeEnum, value)
+		_node.Status = value
 	}
 	if nodes := _c.mutation.OrganizationIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

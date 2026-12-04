@@ -76,7 +76,7 @@
 | 401 | `AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED` | 未登录或凭据失效 |
 | 403 | `FORBIDDEN`, `ACCOUNT_DISABLED` | 角色或资源范围不允许 |
 | 404 | `RESOURCE_NOT_FOUND` | 资源不存在或调用者不可见 |
-| 409 | `EMAIL_ALREADY_REGISTERED`, `RESOURCE_NAME_CONFLICT`, `INVALID_STATE_TRANSITION`, `PROJECT_HAS_NO_MENTOR`, `MENTOR_NOT_IN_ORGANIZATION`, `MENTOR_ALREADY_PROJECT_MEMBER`, `MODEL_NOT_READY`, `KEY_ALREADY_CLAIMED` | 唯一性或状态冲突；老师审批导师项目申请时会区分导师未加入组织和已加入项目 |
+| 409 | `EMAIL_ALREADY_REGISTERED`, `RESOURCE_NAME_CONFLICT`, `INVALID_STATE_TRANSITION`, `PROJECT_HAS_NO_MENTOR`, `MENTOR_NOT_IN_ORGANIZATION`, `MENTOR_ALREADY_PROJECT_MEMBER`, `MODEL_NOT_READY`, `MODEL_ROUTING_REQUIRED`, `KEY_ALREADY_CLAIMED`, `PROJECT_QUOTA_ALLOCATION_EXCEEDED` | 唯一性、状态、路由就绪或额度分配冲突；老师审批导师项目申请时会区分导师未加入组织和已加入项目 |
 | 422 | `VERIFICATION_CODE_INVALID`, `VERIFICATION_CODE_EXPIRED`, `INVITATION_INVALID` | 可解析但无法完成认证流程 |
 | 429 | `RATE_LIMITED`, `VERIFICATION_LOCKED` | 冷却或失败锁定 |
 | 500 | `INTERNAL_ERROR` | 未预期服务端错误，不泄露内部细节 |
@@ -220,6 +220,8 @@ data: {"revision":"01K2..."}
 | GET | `/api/v1/student/api-keys` | 列出自己的申请和 Key |
 | GET | `/api/v1/student/api-keys/{api_key_id}` | 查看自己的审核详情与进度 |
 | POST | `/api/v1/student/api-keys/{api_key_id}/claim` | 一次性领取已批准 Key |
+| POST | `/api/v1/student/api-keys/{api_key_id}/quota-requests` | 为已激活 Key 提交月度增额申请 |
+| GET | `/api/v1/student/quota-requests` | 列出自己的增额申请历史（支持 `?status=`） |
 
 组织和项目列表不要求学生已是成员。项目没有导师或已停用时仍返回并由界面禁选；无导师项目提交返回 `409 PROJECT_HAS_NO_MENTOR`，停用项目提交返回资源不存在。
 
@@ -279,6 +281,15 @@ data: {"revision":"01K2..."}
 
 重复领取返回 `409 KEY_ALREADY_CLAIMED`，不会再次返回明文。老师批准事务会幂等创建学生的组织和项目成员关系；Key 撤销不移除这些关系。
 
+学生为已激活 Key 提交增额申请：
+
+```json
+{"requested_monthly_credits":"1500.000","reason":"新增实验模型调用需求"}
+```
+
+- 仅 `status=active` 的本人 Key 且组织、项目及两者成员资格均为 `active` 时允许提交；`requested_monthly_credits` 必须大于当前 Key 月额度且不超过项目月度总额度；同一 Key 已有 `pending_mentor`/`pending_teacher` 申请时返回 `409 INVALID_STATE_TRANSITION`。
+- 提交成功后返回 `201 Created` 并推送 `api_key.status_changed` SSE 事件。
+
 ## 6. 导师接口
 
 以下接口要求 `role=mentor` 且用户为 `active`。
@@ -293,6 +304,9 @@ data: {"revision":"01K2..."}
 | GET | `/api/v1/mentor/api-key-reviews/{api_key_id}` | 查看待初审申请详情 |
 | POST | `/api/v1/mentor/api-key-reviews/{api_key_id}/approve` | 初审通过 |
 | POST | `/api/v1/mentor/api-key-reviews/{api_key_id}/reject` | 初审驳回 |
+| GET | `/api/v1/mentor/quota-requests` | 列出负责项目的增额申请（支持 `?status=`） |
+| POST | `/api/v1/mentor/quota-requests/{request_id}/approve` | 增额初审通过（`monthly_credits` 必填） |
+| POST | `/api/v1/mentor/quota-requests/{request_id}/reject` | 增额初审驳回（`comment` 必填） |
 | GET | `/api/v1/mentor/projects/{project_id}/api-keys` | 列出负责项目的 ACTIVE Key |
 | POST | `/api/v1/mentor/api-keys/{api_key_id}/revoke` | 撤销负责项目的 ACTIVE Key |
 
@@ -310,21 +324,27 @@ data: {"revision":"01K2..."}
 
 ## 7. 老师接口
 
-以下接口要求 `role=teacher` 且用户为 `active`。老师拥有平台级管理权限，但没有项目成员或 ACTIVE Key 浏览接口。
+以下接口要求 `role=teacher` 且用户为 `active`。老师拥有平台级管理权限（含平台用户状态与组织/项目成员资格管理），但不提供 ACTIVE Key 浏览接口。
 
 ### 7.1 路由
 
 | 模块 | 方法 | 路由 | 用途 |
 | --- | --- | --- | --- |
 | 邀请 | POST | `/api/v1/teacher/invitations` | 邀请老师 |
+| 用户 | GET | `/api/v1/teacher/users` | 列出平台用户（支持 `role`、`status`、`q` 筛选） |
+| 用户 | PATCH | `/api/v1/teacher/users/{user_id}` | 切换用户状态（`active`/`disabled`）；停用立即吊销会话并阻断网关 |
 | 组织 | GET | `/api/v1/teacher/organizations` | 组织列表 |
 | 组织 | POST | `/api/v1/teacher/organizations` | 添加组织 |
 | 组织 | PATCH | `/api/v1/teacher/organizations/{organization_id}` | 修改名称、说明或状态 |
+| 组织 | GET | `/api/v1/teacher/organizations/{organization_id}/members` | 列出组织成员及状态（支持 `?status=`） |
+| 组织 | PATCH | `/api/v1/teacher/organizations/{organization_id}/members/{user_id}` | 切换组织成员状态（`active`/`inactive`） |
 | 组织 | GET | `/api/v1/teacher/organizations/{organization_id}/mentor-candidates` | 搜索 ACTIVE 导师候选 |
-| 组织 | POST | `/api/v1/teacher/organizations/{organization_id}/mentors/{mentor_id}` | 幂等分配导师到组织 |
+| 组织 | POST | `/api/v1/teacher/organizations/{organization_id}/mentors/{mentor_id}` | 幂等分配导师到组织（并重新激活既有成员） |
 | 项目 | GET | `/api/v1/teacher/projects` | 项目列表，可按 `organization_id/status` 筛选 |
 | 项目 | POST | `/api/v1/teacher/projects` | 添加项目 |
 | 项目 | PATCH | `/api/v1/teacher/projects/{project_id}` | 修改名称、说明或状态 |
+| 项目 | GET | `/api/v1/teacher/projects/{project_id}/members` | 列出项目成员及状态（支持 `?status=`） |
+| 项目 | PATCH | `/api/v1/teacher/projects/{project_id}/members/{user_id}` | 切换项目成员状态（`active`/`inactive`） |
 | 项目申请 | GET | `/api/v1/teacher/mentor-project-applications` | 导师项目申请列表 |
 | 项目申请 | POST | `/api/v1/teacher/mentor-project-applications/{application_id}/approve` | 批准并幂等加入项目 |
 | 项目申请 | POST | `/api/v1/teacher/mentor-project-applications/{application_id}/reject` | 驳回，原因必填 |
@@ -344,6 +364,9 @@ data: {"revision":"01K2..."}
 | Key 终审 | GET | `/api/v1/teacher/api-key-reviews/{api_key_id}` | 待终审摘要详情 |
 | Key 终审 | POST | `/api/v1/teacher/api-key-reviews/{api_key_id}/approve` | 终审通过并自动加入成员关系 |
 | Key 终审 | POST | `/api/v1/teacher/api-key-reviews/{api_key_id}/reject` | 终审驳回，原因必填 |
+| Key 增额 | GET | `/api/v1/teacher/quota-requests` | 列出平台增额申请（支持 `?status=`） |
+| Key 增额 | POST | `/api/v1/teacher/quota-requests/{request_id}/approve` | 增额终审通过并原子更新 Key 与项目当月 bucket |
+| Key 增额 | POST | `/api/v1/teacher/quota-requests/{request_id}/reject` | 增额终审驳回（`comment` 必填） |
 
 首期不提供任何 DELETE 接口。资源通过 `status=inactive/disabled` 停用。
 
@@ -356,6 +379,24 @@ data: {"revision":"01K2..."}
 ```json
 {"email":"teacher2@example.com"}
 ```
+
+老师切换用户状态请求（`PATCH /api/v1/teacher/users/{user_id}`）：
+
+```json
+{"status":"disabled"}
+```
+
+- 老师不可停用当前自身登录账号（返回 `400 VALIDATION_ERROR`）。
+- 不允许将 `pending_invite` 账号手动改为 `active`（返回 `409 INVALID_STATE_TRANSITION`），必须由受邀老师通过邀请链接激活。
+- 将账号置为 `disabled` 后，后端立即吊销该用户全部 Redis refresh session，JWT 认证中间件与网关也会立即拒绝其控制面与模型网关请求。
+
+组织与项目成员状态请求（`PATCH .../members/{user_id}`）只接受 `{"status":"active"|"inactive"}`；任一组织或项目成员变为 `inactive` 后，网关鉴权、`Reserve`、导师初审及学生增额申请均立即失效，直到重新激活。
+
+导师初审与老师终审增额申请：
+
+- `POST /api/v1/mentor/quota-requests/{request_id}/approve` 与 `POST /api/v1/teacher/quota-requests/{request_id}/approve` 均要求请求体提供 `monthly_credits`（如 `{"monthly_credits":"1500.000","comment":"optional"}`），成功后返回 `204 No Content`。
+- `POST .../quota-requests/{request_id}/reject` 要求非空 `{"comment":"reason"}`，缺少原因返回 `400 REJECTION_REASON_REQUIRED`，成功后返回 `204 No Content`。
+- 终审通过同时锁定项目、Key、增额申请与当月 bucket；若新额度低于当月 `charged + pending` 返回 `400 VALIDATION_ERROR`，若超出项目月度总额度返回 `409 PROJECT_QUOTA_ALLOCATION_EXCEEDED`。
 
 供应商创建：
 
@@ -547,7 +588,7 @@ Anthropic-compatible 示例：
 ## 10. 明确排除项
 
 - 不实现余额、RPM、Token 限制、通知中心或模型价格。
-- 不提供老师浏览项目成员或 ACTIVE Key 的接口。
+- 不提供老师浏览 ACTIVE Key 的接口。
 - 不提供资源删除接口。
 - 不代理 Files、Uploads、Batches、Fine-tuning 或 Assistants/Threads 等有状态资源 API；这些接口没有可在每个请求中稳定取得的公开 model，若未来纳入必须新增资源 ID 到 Binding 的完整归属状态与授权契约，不能按默认 Binding 猜测上游。
 - 不提供旧路由兼容层、别名、双写或 internal usage/monitor 路由。
@@ -566,4 +607,4 @@ Anthropic-compatible 示例：
 - 老师模型卡片将 `status=pending_configuration` 且 `route_ready=true` 的模型展示为“已就绪”；`route_ready` 只作为权威派生条件，不再重复渲染为卡片小泡泡。该展示映射不修改 API 返回的模型状态，启用/停用仍遵循模型状态契约。
 - `/api/v1/events` 使用带 `Authorization` Header 的 fetch streaming，不使用原生 EventSource；收到状态事件后重新获取 REST 权威数据。
 - 一次性 API Key 仅在领取弹窗中显示和复制，关闭后不写入浏览器持久存储，也不支持再次展示。
-- 老师控制台不提供项目成员和 ACTIVE Key 浏览入口，前端不得扩大服务端可见范围。
+- 老师控制台不提供 ACTIVE Key 浏览入口，前端不得扩大服务端可见范围。

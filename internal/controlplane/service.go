@@ -145,6 +145,7 @@ func (s *Service) projectsWithActiveMentor(ctx context.Context, projectIDs []uui
 	}
 	members, err := s.db.ProjectMember.Query().Where(
 		projectmember.ProjectIDIn(projectIDs...),
+		projectmember.StatusEQ(projectmember.StatusActive),
 		projectmember.HasUserWith(
 			user.RoleEQ(user.RoleMentor),
 			user.StatusEQ(user.StatusActive),
@@ -306,7 +307,11 @@ func (s *Service) StudentUsage(ctx context.Context, userID uuid.UUID, month time
 }
 
 func (s *Service) MentorProjectUsage(ctx context.Context, mentorID, projectID uuid.UUID, month time.Time) (usage.ProjectUsage, error) {
-	responsible, err := s.db.ProjectMember.Query().Where(projectmember.ProjectIDEQ(projectID), projectmember.UserIDEQ(mentorID)).Exist(ctx)
+	responsible, err := s.db.ProjectMember.Query().Where(
+		projectmember.ProjectIDEQ(projectID),
+		projectmember.UserIDEQ(mentorID),
+		projectmember.StatusEQ(projectmember.StatusActive),
+	).Exist(ctx)
 	if err != nil {
 		return usage.ProjectUsage{}, domain.WrapError(domain.CodeDependencyUnavailable, "query mentor responsibility", err)
 	}

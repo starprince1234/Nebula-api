@@ -40,9 +40,11 @@ type OrganizationEdges struct {
 	Memberships []*OrganizationMember `json:"memberships,omitempty"`
 	// Projects holds the value of the projects edge.
 	Projects []*Project `json:"projects,omitempty"`
+	// QuotaRequests holds the value of the quota_requests edge.
+	QuotaRequests []*APIKeyQuotaRequest `json:"quota_requests,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [2]bool
+	loadedTypes [3]bool
 }
 
 // MembershipsOrErr returns the Memberships value or an error if the edge
@@ -61,6 +63,15 @@ func (e OrganizationEdges) ProjectsOrErr() ([]*Project, error) {
 		return e.Projects, nil
 	}
 	return nil, &NotLoadedError{edge: "projects"}
+}
+
+// QuotaRequestsOrErr returns the QuotaRequests value or an error if the edge
+// was not loaded in eager-loading.
+func (e OrganizationEdges) QuotaRequestsOrErr() ([]*APIKeyQuotaRequest, error) {
+	if e.loadedTypes[2] {
+		return e.QuotaRequests, nil
+	}
+	return nil, &NotLoadedError{edge: "quota_requests"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -147,6 +158,11 @@ func (_m *Organization) QueryMemberships() *OrganizationMemberQuery {
 // QueryProjects queries the "projects" edge of the Organization entity.
 func (_m *Organization) QueryProjects() *ProjectQuery {
 	return NewOrganizationClient(_m.config).QueryProjects(_m)
+}
+
+// QueryQuotaRequests queries the "quota_requests" edge of the Organization entity.
+func (_m *Organization) QueryQuotaRequests() *APIKeyQuotaRequestQuery {
+	return NewOrganizationClient(_m.config).QueryQuotaRequests(_m)
 }
 
 // Update returns a builder for updating this Organization.

@@ -1,6 +1,8 @@
 export type Role = 'student' | 'mentor' | 'teacher'
 export type UserStatus = 'pending_invite' | 'active' | 'disabled'
 export type ResourceStatus = 'active' | 'inactive'
+export type MemberStatus = 'active' | 'inactive'
+export type QuotaRequestStatus = 'pending_mentor' | 'pending_teacher' | 'approved' | 'rejected'
 export type ModelStatus = 'pending_configuration' | 'active' | 'inactive'
 export type ApiKeyStatus = 'pending_mentor' | 'pending_teacher' | 'approved' | 'active' | 'rejected' | 'revoked'
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
@@ -28,6 +30,8 @@ export type Audit = { action: AuditAction; actor_role: Role; comment?: string | 
 export type ApiKey = { id: string; name: string; status: ApiKeyStatus; progress: Progress; applicant?: User; organization: Organization; project: Project; models: Model[]; audits?: Audit[]; key_prefix?: string | null; claimed_at?: string | null; requested_monthly_credits?: string; mentor_monthly_credits?: string | null; monthly_credits?: string | null; created_at: string; updated_at: string }
 export type Application = { id: string; status: ApplicationStatus; mentor: User; project: Project; reviewer?: User; review_comment?: string | null; reviewed_at?: string | null; created_at: string }
 export type MentorCandidate = { id: string; name: string; email: string; is_member: boolean }
+export type OrgMember = { user_id: string; name: string; email: string; role: Role; status: MemberStatus; created_at: string; updated_at: string }
+export type QuotaRequest = { id: string; api_key_id: string; api_key_name: string; api_key_prefix?: string | null; current_monthly_credits?: string | null; requested_monthly_credits: string; mentor_monthly_credits?: string | null; final_monthly_credits?: string | null; reason: string; status: QuotaRequestStatus; applicant: User; organization_id: string; organization_name: string; project_id: string; project_name: string; project_monthly_quota: string; mentor_reviewer?: User; mentor_comment?: string | null; mentor_reviewed_at?: string | null; teacher_reviewer?: User; teacher_comment?: string | null; teacher_reviewed_at?: string | null; created_at: string; updated_at: string }
 export type Session = { access_token: string; token_type: string; expires_in: number; user: User }
 export type PageMeta = { next_cursor?: string | null }
 export type Envelope<T> = { data: T; meta?: PageMeta; request_id?: string }

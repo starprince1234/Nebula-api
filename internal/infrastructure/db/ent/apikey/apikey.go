@@ -52,6 +52,8 @@ const (
 	EdgeAudits = "audits"
 	// EdgeCreditBuckets holds the string denoting the credit_buckets edge name in mutations.
 	EdgeCreditBuckets = "credit_buckets"
+	// EdgeQuotaRequests holds the string denoting the quota_requests edge name in mutations.
+	EdgeQuotaRequests = "quota_requests"
 	// Table holds the table name of the apikey in the database.
 	Table = "api_keys"
 	// OwnerTable is the table that holds the owner relation/edge.
@@ -89,6 +91,13 @@ const (
 	CreditBucketsInverseTable = "api_key_month_credit_buckets"
 	// CreditBucketsColumn is the table column denoting the credit_buckets relation/edge.
 	CreditBucketsColumn = "api_key_id"
+	// QuotaRequestsTable is the table that holds the quota_requests relation/edge.
+	QuotaRequestsTable = "api_key_quota_requests"
+	// QuotaRequestsInverseTable is the table name for the APIKeyQuotaRequest entity.
+	// It exists in this package in order to avoid circular dependency with the "apikeyquotarequest" package.
+	QuotaRequestsInverseTable = "api_key_quota_requests"
+	// QuotaRequestsColumn is the table column denoting the quota_requests relation/edge.
+	QuotaRequestsColumn = "api_key_id"
 )
 
 // Columns holds all SQL columns for apikey fields.
@@ -293,6 +302,20 @@ func ByCreditBuckets(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newCreditBucketsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByQuotaRequestsCount orders the results by quota_requests count.
+func ByQuotaRequestsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newQuotaRequestsStep(), opts...)
+	}
+}
+
+// ByQuotaRequests orders the results by quota_requests terms.
+func ByQuotaRequests(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newQuotaRequestsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newOwnerStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -326,5 +349,12 @@ func newCreditBucketsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(CreditBucketsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, CreditBucketsTable, CreditBucketsColumn),
+	)
+}
+func newQuotaRequestsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(QuotaRequestsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, QuotaRequestsTable, QuotaRequestsColumn),
 	)
 }

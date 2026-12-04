@@ -53,9 +53,11 @@ type ProjectEdges struct {
 	CreditBuckets []*ProjectMonthCreditBucket `json:"credit_buckets,omitempty"`
 	// APIKeyCreditBuckets holds the value of the api_key_credit_buckets edge.
 	APIKeyCreditBuckets []*APIKeyMonthCreditBucket `json:"api_key_credit_buckets,omitempty"`
+	// QuotaRequests holds the value of the quota_requests edge.
+	QuotaRequests []*APIKeyQuotaRequest `json:"quota_requests,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [6]bool
+	loadedTypes [7]bool
 }
 
 // OrganizationOrErr returns the Organization value or an error if the edge
@@ -112,6 +114,15 @@ func (e ProjectEdges) APIKeyCreditBucketsOrErr() ([]*APIKeyMonthCreditBucket, er
 		return e.APIKeyCreditBuckets, nil
 	}
 	return nil, &NotLoadedError{edge: "api_key_credit_buckets"}
+}
+
+// QuotaRequestsOrErr returns the QuotaRequests value or an error if the edge
+// was not loaded in eager-loading.
+func (e ProjectEdges) QuotaRequestsOrErr() ([]*APIKeyQuotaRequest, error) {
+	if e.loadedTypes[6] {
+		return e.QuotaRequests, nil
+	}
+	return nil, &NotLoadedError{edge: "quota_requests"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -232,6 +243,11 @@ func (_m *Project) QueryCreditBuckets() *ProjectMonthCreditBucketQuery {
 // QueryAPIKeyCreditBuckets queries the "api_key_credit_buckets" edge of the Project entity.
 func (_m *Project) QueryAPIKeyCreditBuckets() *APIKeyMonthCreditBucketQuery {
 	return NewProjectClient(_m.config).QueryAPIKeyCreditBuckets(_m)
+}
+
+// QueryQuotaRequests queries the "quota_requests" edge of the Project entity.
+func (_m *Project) QueryQuotaRequests() *APIKeyQuotaRequestQuery {
+	return NewProjectClient(_m.config).QueryQuotaRequests(_m)
 }
 
 // Update returns a builder for updating this Project.

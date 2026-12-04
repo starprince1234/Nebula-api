@@ -16,11 +16,13 @@ describe('console router', () => {
     expect(new Set(names).size).toBe(names.length)
     expect(router.resolve('/mentor/projects').matched.at(-1)?.name).toBe('mentor-projects')
     expect(router.resolve('/teacher/projects').matched.at(-1)?.name).toBe('teacher-projects')
+    expect(router.resolve('/teacher/users').matched.at(-1)?.name).toBe('teacher-users')
   })
 
   it('uses route metadata for localized workspace titles', () => {
     expect(router.resolve('/mentor/projects').meta.title).toBe('项目管理')
     expect(router.resolve('/mentor/reviews').meta.title).toBe('审核密钥')
     expect(router.resolve('/teacher/projects').meta.title).toBe('项目管理')
+    expect(router.resolve('/teacher/users').meta.title).toBe('用户管理')
   })
 })

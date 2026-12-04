@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organization"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organizationmember"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/predicate"
@@ -115,6 +116,21 @@ func (_u *OrganizationUpdate) AddProjects(v ...*Project) *OrganizationUpdate {
 	return _u.AddProjectIDs(ids...)
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *OrganizationUpdate) AddQuotaRequestIDs(ids ...uuid.UUID) *OrganizationUpdate {
+	_u.mutation.AddQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddQuotaRequests adds the "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *OrganizationUpdate) AddQuotaRequests(v ...*APIKeyQuotaRequest) *OrganizationUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddQuotaRequestIDs(ids...)
+}
+
 // Mutation returns the OrganizationMutation object of the builder.
 func (_u *OrganizationUpdate) Mutation() *OrganizationMutation {
 	return _u.mutation
@@ -160,6 +176,27 @@ func (_u *OrganizationUpdate) RemoveProjects(v ...*Project) *OrganizationUpdate 
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveProjectIDs(ids...)
+}
+
+// ClearQuotaRequests clears all "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *OrganizationUpdate) ClearQuotaRequests() *OrganizationUpdate {
+	_u.mutation.ClearQuotaRequests()
+	return _u
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *OrganizationUpdate) RemoveQuotaRequestIDs(ids ...uuid.UUID) *OrganizationUpdate {
+	_u.mutation.RemoveQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveQuotaRequests removes "quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *OrganizationUpdate) RemoveQuotaRequests(v ...*APIKeyQuotaRequest) *OrganizationUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveQuotaRequestIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -335,6 +372,51 @@ func (_u *OrganizationUpdate) sqlSave(ctx context.Context) (_node int, err error
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   organization.QuotaRequestsTable,
+			Columns: []string{organization.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   organization.QuotaRequestsTable,
+			Columns: []string{organization.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   organization.QuotaRequestsTable,
+			Columns: []string{organization.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{organization.Label}
@@ -439,6 +521,21 @@ func (_u *OrganizationUpdateOne) AddProjects(v ...*Project) *OrganizationUpdateO
 	return _u.AddProjectIDs(ids...)
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *OrganizationUpdateOne) AddQuotaRequestIDs(ids ...uuid.UUID) *OrganizationUpdateOne {
+	_u.mutation.AddQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddQuotaRequests adds the "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *OrganizationUpdateOne) AddQuotaRequests(v ...*APIKeyQuotaRequest) *OrganizationUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddQuotaRequestIDs(ids...)
+}
+
 // Mutation returns the OrganizationMutation object of the builder.
 func (_u *OrganizationUpdateOne) Mutation() *OrganizationMutation {
 	return _u.mutation
@@ -484,6 +581,27 @@ func (_u *OrganizationUpdateOne) RemoveProjects(v ...*Project) *OrganizationUpda
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveProjectIDs(ids...)
+}
+
+// ClearQuotaRequests clears all "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *OrganizationUpdateOne) ClearQuotaRequests() *OrganizationUpdateOne {
+	_u.mutation.ClearQuotaRequests()
+	return _u
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *OrganizationUpdateOne) RemoveQuotaRequestIDs(ids ...uuid.UUID) *OrganizationUpdateOne {
+	_u.mutation.RemoveQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveQuotaRequests removes "quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *OrganizationUpdateOne) RemoveQuotaRequests(v ...*APIKeyQuotaRequest) *OrganizationUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveQuotaRequestIDs(ids...)
 }
 
 // Where appends a list predicates to the OrganizationUpdate builder.
@@ -682,6 +800,51 @@ func (_u *OrganizationUpdateOne) sqlSave(ctx context.Context) (_node *Organizati
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(project.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   organization.QuotaRequestsTable,
+			Columns: []string{organization.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   organization.QuotaRequestsTable,
+			Columns: []string{organization.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   organization.QuotaRequestsTable,
+			Columns: []string{organization.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

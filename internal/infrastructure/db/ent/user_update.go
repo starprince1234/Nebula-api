@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikey"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/mentorprojectapplication"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organizationmember"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/predicate"
@@ -186,6 +187,51 @@ func (_u *UserUpdate) AddAPIKeyAudits(v ...*APIKeyAudit) *UserUpdate {
 	return _u.AddAPIKeyAuditIDs(ids...)
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *UserUpdate) AddQuotaRequestIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.AddQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddQuotaRequests adds the "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdate) AddQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddQuotaRequestIDs(ids...)
+}
+
+// AddMentorReviewedQuotaRequestIDs adds the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *UserUpdate) AddMentorReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.AddMentorReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddMentorReviewedQuotaRequests adds the "mentor_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdate) AddMentorReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddMentorReviewedQuotaRequestIDs(ids...)
+}
+
+// AddTeacherReviewedQuotaRequestIDs adds the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *UserUpdate) AddTeacherReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.AddTeacherReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddTeacherReviewedQuotaRequests adds the "teacher_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdate) AddTeacherReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddTeacherReviewedQuotaRequestIDs(ids...)
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdate) Mutation() *UserMutation {
 	return _u.mutation
@@ -315,6 +361,69 @@ func (_u *UserUpdate) RemoveAPIKeyAudits(v ...*APIKeyAudit) *UserUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAPIKeyAuditIDs(ids...)
+}
+
+// ClearQuotaRequests clears all "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdate) ClearQuotaRequests() *UserUpdate {
+	_u.mutation.ClearQuotaRequests()
+	return _u
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *UserUpdate) RemoveQuotaRequestIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.RemoveQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveQuotaRequests removes "quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *UserUpdate) RemoveQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveQuotaRequestIDs(ids...)
+}
+
+// ClearMentorReviewedQuotaRequests clears all "mentor_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdate) ClearMentorReviewedQuotaRequests() *UserUpdate {
+	_u.mutation.ClearMentorReviewedQuotaRequests()
+	return _u
+}
+
+// RemoveMentorReviewedQuotaRequestIDs removes the "mentor_reviewed_quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *UserUpdate) RemoveMentorReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.RemoveMentorReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveMentorReviewedQuotaRequests removes "mentor_reviewed_quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *UserUpdate) RemoveMentorReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveMentorReviewedQuotaRequestIDs(ids...)
+}
+
+// ClearTeacherReviewedQuotaRequests clears all "teacher_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdate) ClearTeacherReviewedQuotaRequests() *UserUpdate {
+	_u.mutation.ClearTeacherReviewedQuotaRequests()
+	return _u
+}
+
+// RemoveTeacherReviewedQuotaRequestIDs removes the "teacher_reviewed_quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *UserUpdate) RemoveTeacherReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.RemoveTeacherReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveTeacherReviewedQuotaRequests removes "teacher_reviewed_quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *UserUpdate) RemoveTeacherReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveTeacherReviewedQuotaRequestIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -675,6 +784,141 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.QuotaRequestsTable,
+			Columns: []string{user.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.QuotaRequestsTable,
+			Columns: []string{user.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.QuotaRequestsTable,
+			Columns: []string{user.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.MentorReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.MentorReviewedQuotaRequestsTable,
+			Columns: []string{user.MentorReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedMentorReviewedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.MentorReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.MentorReviewedQuotaRequestsTable,
+			Columns: []string{user.MentorReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.MentorReviewedQuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.MentorReviewedQuotaRequestsTable,
+			Columns: []string{user.MentorReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.TeacherReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.TeacherReviewedQuotaRequestsTable,
+			Columns: []string{user.TeacherReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedTeacherReviewedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.TeacherReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.TeacherReviewedQuotaRequestsTable,
+			Columns: []string{user.TeacherReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.TeacherReviewedQuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.TeacherReviewedQuotaRequestsTable,
+			Columns: []string{user.TeacherReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{user.Label}
@@ -847,6 +1091,51 @@ func (_u *UserUpdateOne) AddAPIKeyAudits(v ...*APIKeyAudit) *UserUpdateOne {
 	return _u.AddAPIKeyAuditIDs(ids...)
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *UserUpdateOne) AddQuotaRequestIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.AddQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddQuotaRequests adds the "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdateOne) AddQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddQuotaRequestIDs(ids...)
+}
+
+// AddMentorReviewedQuotaRequestIDs adds the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *UserUpdateOne) AddMentorReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.AddMentorReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddMentorReviewedQuotaRequests adds the "mentor_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdateOne) AddMentorReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddMentorReviewedQuotaRequestIDs(ids...)
+}
+
+// AddTeacherReviewedQuotaRequestIDs adds the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (_u *UserUpdateOne) AddTeacherReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.AddTeacherReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// AddTeacherReviewedQuotaRequests adds the "teacher_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdateOne) AddTeacherReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddTeacherReviewedQuotaRequestIDs(ids...)
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdateOne) Mutation() *UserMutation {
 	return _u.mutation
@@ -976,6 +1265,69 @@ func (_u *UserUpdateOne) RemoveAPIKeyAudits(v ...*APIKeyAudit) *UserUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAPIKeyAuditIDs(ids...)
+}
+
+// ClearQuotaRequests clears all "quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdateOne) ClearQuotaRequests() *UserUpdateOne {
+	_u.mutation.ClearQuotaRequests()
+	return _u
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *UserUpdateOne) RemoveQuotaRequestIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.RemoveQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveQuotaRequests removes "quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *UserUpdateOne) RemoveQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveQuotaRequestIDs(ids...)
+}
+
+// ClearMentorReviewedQuotaRequests clears all "mentor_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdateOne) ClearMentorReviewedQuotaRequests() *UserUpdateOne {
+	_u.mutation.ClearMentorReviewedQuotaRequests()
+	return _u
+}
+
+// RemoveMentorReviewedQuotaRequestIDs removes the "mentor_reviewed_quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *UserUpdateOne) RemoveMentorReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.RemoveMentorReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveMentorReviewedQuotaRequests removes "mentor_reviewed_quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *UserUpdateOne) RemoveMentorReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveMentorReviewedQuotaRequestIDs(ids...)
+}
+
+// ClearTeacherReviewedQuotaRequests clears all "teacher_reviewed_quota_requests" edges to the APIKeyQuotaRequest entity.
+func (_u *UserUpdateOne) ClearTeacherReviewedQuotaRequests() *UserUpdateOne {
+	_u.mutation.ClearTeacherReviewedQuotaRequests()
+	return _u
+}
+
+// RemoveTeacherReviewedQuotaRequestIDs removes the "teacher_reviewed_quota_requests" edge to APIKeyQuotaRequest entities by IDs.
+func (_u *UserUpdateOne) RemoveTeacherReviewedQuotaRequestIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.RemoveTeacherReviewedQuotaRequestIDs(ids...)
+	return _u
+}
+
+// RemoveTeacherReviewedQuotaRequests removes "teacher_reviewed_quota_requests" edges to APIKeyQuotaRequest entities.
+func (_u *UserUpdateOne) RemoveTeacherReviewedQuotaRequests(v ...*APIKeyQuotaRequest) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveTeacherReviewedQuotaRequestIDs(ids...)
 }
 
 // Where appends a list predicates to the UserUpdate builder.
@@ -1359,6 +1711,141 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(apikeyaudit.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.QuotaRequestsTable,
+			Columns: []string{user.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.QuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.QuotaRequestsTable,
+			Columns: []string{user.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.QuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.QuotaRequestsTable,
+			Columns: []string{user.QuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.MentorReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.MentorReviewedQuotaRequestsTable,
+			Columns: []string{user.MentorReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedMentorReviewedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.MentorReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.MentorReviewedQuotaRequestsTable,
+			Columns: []string{user.MentorReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.MentorReviewedQuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.MentorReviewedQuotaRequestsTable,
+			Columns: []string{user.MentorReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.TeacherReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.TeacherReviewedQuotaRequestsTable,
+			Columns: []string{user.TeacherReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedTeacherReviewedQuotaRequestsIDs(); len(nodes) > 0 && !_u.mutation.TeacherReviewedQuotaRequestsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.TeacherReviewedQuotaRequestsTable,
+			Columns: []string{user.TeacherReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.TeacherReviewedQuotaRequestsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.TeacherReviewedQuotaRequestsTable,
+			Columns: []string{user.TeacherReviewedQuotaRequestsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(apikeyquotarequest.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

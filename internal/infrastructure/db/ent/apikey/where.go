@@ -801,6 +801,29 @@ func HasCreditBucketsWith(preds ...predicate.APIKeyMonthCreditBucket) predicate.
 	})
 }
 
+// HasQuotaRequests applies the HasEdge predicate on the "quota_requests" edge.
+func HasQuotaRequests() predicate.APIKey {
+	return predicate.APIKey(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, QuotaRequestsTable, QuotaRequestsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasQuotaRequestsWith applies the HasEdge predicate on the "quota_requests" edge with a given conditions (other predicates).
+func HasQuotaRequestsWith(preds ...predicate.APIKeyQuotaRequest) predicate.APIKey {
+	return predicate.APIKey(func(s *sql.Selector) {
+		step := newQuotaRequestsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // And groups predicates with the AND operator between them.
 func And(predicates ...predicate.APIKey) predicate.APIKey {
 	return predicate.APIKey(sql.AndPredicates(predicates...))

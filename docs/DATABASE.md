@@ -35,6 +35,8 @@
 | `user_role` | `student`, `mentor`, `teacher` |
 | `user_status` | `pending_invite`, `active`, `disabled` |
 | `resource_status` | `active`, `inactive` |
+| `member_status` | `active`, `inactive` |
+| `quota_request_status` | `pending_mentor`, `pending_teacher`, `approved`, `rejected` |
 | `mentor_project_application_status` | `pending`, `approved`, `rejected`, `cancelled` |
 | `model_category` | `text`, `image`, `audio`, `video`, `multimodal`, `embedding`, `rerank` |
 | `model_status` | `pending_configuration`, `active`, `inactive` |
@@ -83,11 +85,13 @@
 | `id` | uuid | 否 | UUIDv7 | 主键 |
 | `organization_id` | uuid | 否 | - | FK -> `organizations.id` |
 | `user_id` | uuid | 否 | - | FK -> `users.id` |
+| `status` | enum | 否 | `active` | `active/inactive` |
 | `created_at` | timestamptz | 否 | 当前时间 | 加入时间 |
+| `updated_at` | timestamptz | 否 | 当前时间 | 更新时间 |
 
-索引：唯一索引 `(organization_id, user_id)`；普通索引 `user_id`。
+索引：唯一索引 `(organization_id, user_id)`；普通索引 `user_id`、`(organization_id, status)`。
 
-该表只表示学生或导师当前属于某组织，不重复保存角色和状态。角色来自 `users.role`。老师拥有平台级权限，不写入此表。
+该表只表示学生或导师当前属于某组织及成员资格状态（`active/inactive`），不重复保存角色。角色来自 `users.role`。老师拥有平台级权限，不写入此表。若成员曾被停用，老师重新分配或终审通过时通过 `ON CONFLICT ... DO UPDATE SET status='active'` 重新激活。
 
 ### 4.4 `projects`
 
@@ -110,11 +114,13 @@
 | `id` | uuid | 否 | UUIDv7 | 主键 |
 | `project_id` | uuid | 否 | - | FK -> `projects.id` |
 | `user_id` | uuid | 否 | - | FK -> `users.id` |
+| `status` | enum | 否 | `active` | `active/inactive` |
 | `created_at` | timestamptz | 否 | 当前时间 | 加入时间 |
+| `updated_at` | timestamptz | 否 | 当前时间 | 更新时间 |
 
-索引：唯一索引 `(project_id, user_id)`；普通索引 `user_id`。
+索引：唯一索引 `(project_id, user_id)`；普通索引 `user_id`、`(project_id, status)`。
 
-该表同时表达导师负责项目和学生加入项目。成员类型由 `users.role` 判定，不重复保存角色。
+该表同时表达导师负责项目和学生加入项目，以及两者的项目成员有效状态（`active/inactive`）。成员类型由 `users.role` 判定，不重复保存角色；网关鉴权、`Reserve`、导师初审与增额申请均要求组织与项目成员均为 `active`。
 
 ### 4.6 `mentor_project_applications`
 
@@ -239,6 +245,34 @@ Matrix 候选目录以 `model_id citext UNIQUE` 保存合并后的描述、owner
 
 审计记录只允许插入，不允许更新或删除。数据库 `CHECK` 保证 `mentor_rejected/teacher_rejected/mentor_revoked` 的 `comment` 非空；角色与状态迁移由事务服务校验。
 
+### 4.13 `api_key_quota_requests`
+
+| 字段 | 类型 | 可空 | 默认值 | 约束与说明 |
+| --- | --- | --- | --- | --- |
+| `id` | uuid | 否 | UUIDv7 | 主键 |
+| `api_key_id` | uuid | 否 | - | FK -> `api_keys.id` |
+| `owner_user_id` | uuid | 否 | - | FK -> `users.id`，申请学生 |
+| `organization_id` | uuid | 否 | - | FK -> `organizations.id` |
+| `project_id` | uuid | 否 | - | FK -> `projects.id` |
+| `mentor_reviewer_id` | uuid | 是 | NULL | FK -> `users.id` |
+| `teacher_reviewer_id` | uuid | 是 | NULL | FK -> `users.id` |
+| `current_monthly_credits_milli` | bigint | 否 | - | 提交申请时 Key 的当前月额度（milli-credit） |
+| `requested_monthly_credits_milli` | bigint | 否 | - | 学生期望新月额度（milli-credit） |
+| `mentor_approved_monthly_credits_milli` | bigint | 是 | NULL | 导师初审核定新月额度 |
+| `teacher_approved_monthly_credits_milli` | bigint | 是 | NULL | 老师终审核定新月额度 |
+| `reason` | varchar(1000) | 否 | - | 学生增额申请理由，非空 |
+| `status` | enum | 否 | `pending_mentor` | `pending_mentor/pending_teacher/approved/rejected` |
+| `mentor_reviewed_at` | timestamptz | 是 | NULL | 导师初审时间 |
+| `mentor_comment` | varchar(1000) | 是 | NULL | 导师审核意见；驳回时必填 |
+| `teacher_reviewed_at` | timestamptz | 是 | NULL | 老师终审时间 |
+| `teacher_comment` | varchar(1000) | 是 | NULL | 老师审核意见；驳回时必填 |
+| `created_at` | timestamptz | 否 | 当前时间 | 创建时间 |
+| `updated_at` | timestamptz | 否 | 当前时间 | 更新时间 |
+
+索引：同一 `api_key_id` 在 `status IN ('pending_mentor','pending_teacher')` 下的部分唯一索引；普通索引 `(status, created_at)`、`(project_id, status, created_at)`、`(owner_user_id, created_at)`。
+
+Migration `0004_member_status_and_quota_requests.sql` 为成员表补齐 `status`/`updated_at` 并创建本表。
+
 ## 5. 关系图
 
 ```mermaid
@@ -287,7 +321,18 @@ active --负责导师撤销--> revoked
 
 ### 6.3 一致性边界
 
-以下规则不由单个外键表达，必须由应用事务和授权层强制：用户角色与成员表类型匹配、项目组织归属、审核人角色、导师是否负责目标项目、合法状态迁移、模型终审条件、Key 领取的一次性返回。
+以下规则不由单个外键表达，必须由应用事务和授权层强制：用户角色与成员表类型匹配、项目组织归属、审核人角色、导师是否负责目标项目、合法状态迁移、模型终审条件、Key 领取的一次性返回，以及用户停用和组织/项目成员停用对网关和增额的实时阻断。
+
+### 6.4 Key 增额双级审批状态机
+
+```text
+pending_mentor --导师初审通过--> pending_teacher --老师终审通过--> approved
+pending_mentor --导师驳回--> rejected
+pending_teacher --老师驳回--> rejected
+```
+
+- 仅 `active` API Key 且 Key 所属学生、组织、项目、组织成员和项目成员均为 `active` 时允许提交增额申请；`requested_monthly_credits_milli` 必须严格大于当前 Key 月额度且不超过项目月度总额度；同一 Key 最多存在一条进行中增额申请。
+- 老师终审通过在同一事务内按固定锁序锁定 `projects -> api_keys -> api_key_quota_requests -> project_month_credit_buckets -> api_key_month_credit_buckets`，校验非本人审核、成员有效、新额度不低于当月 `charged + pending` 且项目分配不超额，随后原子更新 `api_keys.monthly_credit_quota_milli`、Key 与项目当月 bucket、写 `quota_adjustment_audits` 并将申请置为 `approved`。
 
 模型路由一致性检查不改变 Schema，也不执行迁移。将模型设为 ACTIVE、停用 provider 或停用 binding 时，应用在同一事务中锁定受影响模型和路由记录；任何 ACTIVE 模型必须始终保留至少一个 ACTIVE binding 且对应 provider 为 ACTIVE。已有不一致数据不会自动修复，由老师在模型管理中手动配置或停用模型。
 

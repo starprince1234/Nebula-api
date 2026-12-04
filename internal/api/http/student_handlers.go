@@ -118,3 +118,41 @@ func (s *Server) claimAPIKey(c *gin.Context) {
 	}
 	respond(c, http.StatusOK, view)
 }
+
+func (s *Server) createStudentQuotaRequest(c *gin.Context) {
+	keyID, ok := pathID(c, "api_key_id")
+	if !ok {
+		return
+	}
+	var input struct {
+		RequestedMonthlyCredits string `json:"requested_monthly_credits" binding:"required"`
+		Reason                  string `json:"reason" binding:"required"`
+	}
+	if !bindJSON(c, &input) {
+		return
+	}
+	requestedCredits, err := domain.ParseCredits(input.RequestedMonthlyCredits)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	view, err := s.service.CreateAPIKeyQuotaRequest(
+		c.Request.Context(), identity(c).UserID, keyID, requestedCredits, input.Reason,
+	)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respond(c, http.StatusCreated, view)
+}
+
+func (s *Server) studentQuotaRequests(c *gin.Context) {
+	rows, err := s.service.StudentQuotaRequests(
+		c.Request.Context(), identity(c).UserID, optionalQueryPtr(c, "status"),
+	)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	respondList(c, rows)
+}

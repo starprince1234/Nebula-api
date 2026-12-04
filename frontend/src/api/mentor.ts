@@ -1,5 +1,5 @@
 import { get, patch, post } from './client'
-import type { ApiKey, Application, Organization, Project, ProjectUsage, CallLog, InputMonitorItem } from './types'
+import type { ApiKey, Application, Organization, Project, ProjectUsage, CallLog, InputMonitorItem, QuotaRequest, QuotaRequestStatus } from './types'
 export const mentorAPI = {
   organizations: () => get<Organization[]>('/api/v1/mentor/organizations'),
   projects: (org: string) => get<Project[]>(`/api/v1/mentor/organizations/${org}/projects`),
@@ -9,6 +9,9 @@ export const mentorAPI = {
   review: (id: string) => get<ApiKey>(`/api/v1/mentor/api-key-reviews/${id}`),
   approve: (id: string, monthly_credits: string, comment?: string) => post<void>(`/api/v1/mentor/api-key-reviews/${id}/approve`, { monthly_credits, ...(comment ? { comment } : {}) }),
   reject: (id: string, comment: string) => post<void>(`/api/v1/mentor/api-key-reviews/${id}/reject`, { comment }),
+  quotaRequests: (status?: QuotaRequestStatus) => get<QuotaRequest[]>(`/api/v1/mentor/quota-requests${status ? `?status=${status}` : ''}`),
+  approveQuotaRequest: (id: string, monthly_credits: string, comment?: string) => post<void>(`/api/v1/mentor/quota-requests/${id}/approve`, { monthly_credits, ...(comment ? { comment } : {}) }),
+  rejectQuotaRequest: (id: string, comment: string) => post<void>(`/api/v1/mentor/quota-requests/${id}/reject`, { comment }),
   activeKeys: (project: string) => get<ApiKey[]>(`/api/v1/mentor/projects/${project}/api-keys`),
   revoke: (id: string, comment: string) => post<void>(`/api/v1/mentor/api-keys/${id}/revoke`, { comment })
   ,updateQuota: (id: string, monthly_credits: string, quota_change_reason: string) => patch<void>(`/api/v1/mentor/api-keys/${id}/monthly-credit-quota`, { monthly_credits, quota_change_reason })

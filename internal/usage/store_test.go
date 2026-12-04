@@ -10,6 +10,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
+	"github.com/starprince1234/Nebula-api/internal/domain"
 )
 
 func TestUsageJSONContractUsesSnakeCase(t *testing.T) {
@@ -173,10 +174,10 @@ func TestApproveKeyBindsProjectBucketMonth(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO api_key_month_credit_buckets(id,api_key_id,project_id,month,quota_milli,allocation_active,charged_milli,pending_milli,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,true,0,0,$5,$5) ON CONFLICT(api_key_id,month) DO UPDATE SET quota_milli=EXCLUDED.quota_milli,allocation_active=true,updated_at=EXCLUDED.updated_at`)).
 		WithArgs(keyID, projectID, month, int64(500_000), sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO organization_members(id,organization_id,user_id,created_at) VALUES(gen_random_uuid(),$1,$2,$3) ON CONFLICT(organization_id,user_id) DO NOTHING`)).
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO organization_members(id,organization_id,user_id,status,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,'active',$3,$3) ON CONFLICT(organization_id,user_id) DO UPDATE SET status='active',updated_at=$3`)).
 		WithArgs(organizationID, ownerID, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO project_members(id,project_id,user_id,created_at) VALUES(gen_random_uuid(),$1,$2,$3) ON CONFLICT(project_id,user_id) DO NOTHING`)).
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO project_members(id,project_id,user_id,status,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,'active',$3,$3) ON CONFLICT(project_id,user_id) DO UPDATE SET status='active',updated_at=$3`)).
 		WithArgs(projectID, ownerID, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO api_key_audits(id,api_key_id,actor_user_id,action,comment,created_at) VALUES(gen_random_uuid(),$1,$2,'teacher_approved',NULLIF($3,''),$4)`)).
@@ -226,6 +227,107 @@ func TestRunMaintenanceUsesTypedHeartbeatParameters(t *testing.T) {
 
 	if err := store.RunMaintenance(context.Background(), false); err != nil {
 		t.Fatalf("run maintenance: %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReserveRequiresActiveOwnerOrgProjectAndMemberships(t *testing.T) {
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	store := NewStore(database)
+	keyID, modelID := uuid.New(), uuid.New()
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta(`WHERE k.id=$1 AND k.status='active' AND u.status='active' AND o.status='active' AND p.status='active' AND m.id=$2 AND m.status='active' AND EXISTS(SELECT 1 FROM organization_members om WHERE om.organization_id=p.organization_id AND om.user_id=k.owner_user_id AND om.status='active') AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=k.project_id AND pm.user_id=k.owner_user_id AND pm.status='active') FOR UPDATE OF p,k,m`)).
+		WithArgs(keyID, modelID).
+		WillReturnRows(sqlmock.NewRows([]string{"project_id", "organization_id", "owner_user_id", "name", "name", "name", "name", "display_name", "credit_multiplier_milli"}))
+	mock.ExpectRollback()
+
+	_, err = store.Reserve(context.Background(), keyID, modelID, "req-1", "openai_compatible", "/v1/chat/completions", "", "")
+	if domain.ErrorCode(err) != domain.CodeNotFound {
+		t.Fatalf("expected %s, got %v", domain.CodeNotFound, err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestApproveKeyQuotaRequestAtomic(t *testing.T) {
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	store := NewStore(database)
+	teacherID, requestID, projectID, apiKeyID, ownerID, orgID := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	month := Month(time.Now())
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT project_id,api_key_id FROM api_key_quota_requests WHERE id=$1`)).
+		WithArgs(requestID).
+		WillReturnRows(sqlmock.NewRows([]string{"project_id", "api_key_id"}).AddRow(projectID, apiKeyID))
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT monthly_credit_quota_milli,status FROM projects WHERE id=$1 FOR UPDATE`)).
+		WithArgs(projectID).
+		WillReturnRows(sqlmock.NewRows([]string{"monthly_credit_quota_milli", "status"}).AddRow(int64(20_000_000), "active"))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT owner_user_id,monthly_credit_quota_milli,status FROM api_keys WHERE id=$1 AND project_id=$2 FOR UPDATE`)).
+		WithArgs(apiKeyID, projectID).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_user_id", "monthly_credit_quota_milli", "status"}).AddRow(ownerID, int64(500_000), "active"))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT owner_user_id,organization_id,reason FROM api_key_quota_requests WHERE id=$1 AND api_key_id=$2 AND status='pending_teacher' FOR UPDATE`)).
+		WithArgs(requestID, apiKeyID).
+		WillReturnRows(sqlmock.NewRows([]string{"owner_user_id", "organization_id", "reason"}).AddRow(ownerID, orgID, "need more credits"))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT status FROM users WHERE id=$1`)).
+		WithArgs(ownerID).
+		WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("active"))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT status FROM organizations WHERE id=$1`)).
+		WithArgs(orgID).
+		WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("active"))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM organization_members WHERE organization_id=$1 AND user_id=$2 AND status='active')`)).
+		WithArgs(orgID, ownerID).
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 AND status='active')`)).
+		WithArgs(projectID, ownerID).
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO project_month_credit_buckets`)).
+		WithArgs(month, sqlmock.AnyArg(), projectID).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT quota_milli,allocated_milli FROM project_month_credit_buckets WHERE project_id=$1 AND month=$2 FOR UPDATE`)).
+		WithArgs(projectID, month).
+		WillReturnRows(sqlmock.NewRows([]string{"quota_milli", "allocated_milli"}).AddRow(int64(20_000_000), int64(500_000)))
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO api_key_month_credit_buckets`)).
+		WithArgs(apiKeyID, projectID, month, int64(500_000), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT charged_milli,pending_milli FROM api_key_month_credit_buckets WHERE api_key_id=$1 AND month=$2 FOR UPDATE`)).
+		WithArgs(apiKeyID, month).
+		WillReturnRows(sqlmock.NewRows([]string{"charged_milli", "pending_milli"}).AddRow(int64(100_000), int64(0)))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE api_keys SET monthly_credit_quota_milli=$1,updated_at=$2 WHERE id=$3 AND status='active'`)).
+		WithArgs(int64(1_500_000), sqlmock.AnyArg(), apiKeyID).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE api_key_month_credit_buckets SET quota_milli=$1,updated_at=$2 WHERE api_key_id=$3 AND month=$4`)).
+		WithArgs(int64(1_500_000), sqlmock.AnyArg(), apiKeyID, month).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE project_month_credit_buckets SET allocated_milli=allocated_milli-$1+$2,updated_at=$3 WHERE project_id=$4 AND month=$5`)).
+		WithArgs(int64(500_000), int64(1_500_000), sqlmock.AnyArg(), projectID, month).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO quota_adjustment_audits`)).
+		WithArgs(apiKeyID, teacherID, int64(500_000), int64(1_500_000), "approved increase", sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE api_key_quota_requests SET status='approved',teacher_reviewer_id=$1,teacher_approved_monthly_credits_milli=$2,teacher_reviewed_at=$3,teacher_comment=NULLIF($4,''),updated_at=$3 WHERE id=$5 AND status='pending_teacher'`)).
+		WithArgs(teacherID, int64(1_500_000), sqlmock.AnyArg(), "approved increase", requestID).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	gotOwner, gotKey, err := store.ApproveKeyQuotaRequest(context.Background(), teacherID, requestID, 1_500_000, "approved increase")
+	if err != nil {
+		t.Fatalf("ApproveKeyQuotaRequest: %v", err)
+	}
+	if gotOwner != ownerID || gotKey != apiKeyID {
+		t.Fatalf("unexpected ids: %s, %s", gotOwner, gotKey)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

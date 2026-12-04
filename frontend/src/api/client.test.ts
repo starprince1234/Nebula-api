@@ -32,6 +32,9 @@ describe('API client', () => {
     expect(apiErrorMessage(new APIError('multiplier change reason is required', 400, 'VALIDATION_ERROR'))).toBe('修改已有模型倍率时必须填写变更原因')
     expect(apiErrorMessage(new APIError('invalid name', 400, 'VALIDATION_ERROR'))).toBe('名称不能为空或超出长度限制')
     expect(apiErrorMessage(new APIError('invalid probe base url', 400, 'VALIDATION_ERROR'))).toBe('探测地址格式不正确，请填写有效的 http/https URL')
+    expect(apiErrorMessage(new APIError('cannot disable your own account', 400, 'VALIDATION_ERROR'))).toBe('不能停用当前登录的老师账号')
+    expect(apiErrorMessage(new APIError('pending invite users cannot be manually activated', 409, 'INVALID_STATE_TRANSITION'))).toBe('待激活账号需由受邀人通过邀请链接完成激活，不能手动启用')
+    expect(apiErrorMessage(new APIError('an open quota request already exists for this API key', 409, 'INVALID_STATE_TRANSITION'))).toBe('该 API Key 已有待处理的增额申请，请等待审核完成后再试')
     expect(apiErrorMessage(new APIError('dependency failure', 503, 'DEPENDENCY_UNAVAILABLE', { operation: 'api_key_approval', state_changed: false }, 'request-123'))).toBe('终审未完成，额度和申请状态均未变更。请联系管理员并提供请求编号 request-123')
   })
 

@@ -16,6 +16,7 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymodel"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymonthcreditbucket"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycall"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycallattempt"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/maintenancestate"
@@ -51,6 +52,7 @@ const (
 	TypeAPIKeyAudit              = "APIKeyAudit"
 	TypeAPIKeyModel              = "APIKeyModel"
 	TypeAPIKeyMonthCreditBucket  = "APIKeyMonthCreditBucket"
+	TypeAPIKeyQuotaRequest       = "APIKeyQuotaRequest"
 	TypeGatewayCall              = "GatewayCall"
 	TypeGatewayCallAttempt       = "GatewayCallAttempt"
 	TypeMaintenanceState         = "MaintenanceState"
@@ -106,6 +108,9 @@ type APIKeyMutation struct {
 	credit_buckets                          map[uuid.UUID]struct{}
 	removedcredit_buckets                   map[uuid.UUID]struct{}
 	clearedcredit_buckets                   bool
+	quota_requests                          map[uuid.UUID]struct{}
+	removedquota_requests                   map[uuid.UUID]struct{}
+	clearedquota_requests                   bool
 	done                                    bool
 	oldValue                                func(context.Context) (*APIKey, error)
 	predicates                              []predicate.APIKey
@@ -1052,6 +1057,60 @@ func (m *APIKeyMutation) ResetCreditBuckets() {
 	m.removedcredit_buckets = nil
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by ids.
+func (m *APIKeyMutation) AddQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.quota_requests == nil {
+		m.quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// ClearQuotaRequests clears the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *APIKeyMutation) ClearQuotaRequests() {
+	m.clearedquota_requests = true
+}
+
+// QuotaRequestsCleared reports if the "quota_requests" edge to the APIKeyQuotaRequest entity was cleared.
+func (m *APIKeyMutation) QuotaRequestsCleared() bool {
+	return m.clearedquota_requests
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (m *APIKeyMutation) RemoveQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.removedquota_requests == nil {
+		m.removedquota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.quota_requests, ids[i])
+		m.removedquota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedQuotaRequests returns the removed IDs of the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *APIKeyMutation) RemovedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.removedquota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// QuotaRequestsIDs returns the "quota_requests" edge IDs in the mutation.
+func (m *APIKeyMutation) QuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetQuotaRequests resets all changes to the "quota_requests" edge.
+func (m *APIKeyMutation) ResetQuotaRequests() {
+	m.quota_requests = nil
+	m.clearedquota_requests = false
+	m.removedquota_requests = nil
+}
+
 // Where appends a list predicates to the APIKeyMutation builder.
 func (m *APIKeyMutation) Where(ps ...predicate.APIKey) {
 	m.predicates = append(m.predicates, ps...)
@@ -1467,7 +1526,7 @@ func (m *APIKeyMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *APIKeyMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.owner != nil {
 		edges = append(edges, apikey.EdgeOwner)
 	}
@@ -1482,6 +1541,9 @@ func (m *APIKeyMutation) AddedEdges() []string {
 	}
 	if m.credit_buckets != nil {
 		edges = append(edges, apikey.EdgeCreditBuckets)
+	}
+	if m.quota_requests != nil {
+		edges = append(edges, apikey.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -1516,13 +1578,19 @@ func (m *APIKeyMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case apikey.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.quota_requests))
+		for id := range m.quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *APIKeyMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.removedmodels != nil {
 		edges = append(edges, apikey.EdgeModels)
 	}
@@ -1531,6 +1599,9 @@ func (m *APIKeyMutation) RemovedEdges() []string {
 	}
 	if m.removedcredit_buckets != nil {
 		edges = append(edges, apikey.EdgeCreditBuckets)
+	}
+	if m.removedquota_requests != nil {
+		edges = append(edges, apikey.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -1557,13 +1628,19 @@ func (m *APIKeyMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case apikey.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.removedquota_requests))
+		for id := range m.removedquota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *APIKeyMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.clearedowner {
 		edges = append(edges, apikey.EdgeOwner)
 	}
@@ -1578,6 +1655,9 @@ func (m *APIKeyMutation) ClearedEdges() []string {
 	}
 	if m.clearedcredit_buckets {
 		edges = append(edges, apikey.EdgeCreditBuckets)
+	}
+	if m.clearedquota_requests {
+		edges = append(edges, apikey.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -1596,6 +1676,8 @@ func (m *APIKeyMutation) EdgeCleared(name string) bool {
 		return m.clearedaudits
 	case apikey.EdgeCreditBuckets:
 		return m.clearedcredit_buckets
+	case apikey.EdgeQuotaRequests:
+		return m.clearedquota_requests
 	}
 	return false
 }
@@ -1632,6 +1714,9 @@ func (m *APIKeyMutation) ResetEdge(name string) error {
 		return nil
 	case apikey.EdgeCreditBuckets:
 		m.ResetCreditBuckets()
+		return nil
+	case apikey.EdgeQuotaRequests:
+		m.ResetQuotaRequests()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey edge %s", name)
@@ -3824,6 +3909,1845 @@ func (m *APIKeyMonthCreditBucketMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown APIKeyMonthCreditBucket edge %s", name)
+}
+
+// APIKeyQuotaRequestMutation represents an operation that mutates the APIKeyQuotaRequest nodes in the graph.
+type APIKeyQuotaRequestMutation struct {
+	config
+	op                                        Op
+	typ                                       string
+	id                                        *uuid.UUID
+	created_at                                *time.Time
+	updated_at                                *time.Time
+	current_monthly_credits_milli             *int64
+	addcurrent_monthly_credits_milli          *int64
+	requested_monthly_credits_milli           *int64
+	addrequested_monthly_credits_milli        *int64
+	mentor_approved_monthly_credits_milli     *int64
+	addmentor_approved_monthly_credits_milli  *int64
+	teacher_approved_monthly_credits_milli    *int64
+	addteacher_approved_monthly_credits_milli *int64
+	reason                                    *string
+	status                                    *apikeyquotarequest.Status
+	mentor_reviewed_at                        *time.Time
+	mentor_comment                            *string
+	teacher_reviewed_at                       *time.Time
+	teacher_comment                           *string
+	clearedFields                             map[string]struct{}
+	api_key                                   *uuid.UUID
+	clearedapi_key                            bool
+	owner                                     *uuid.UUID
+	clearedowner                              bool
+	organization                              *uuid.UUID
+	clearedorganization                       bool
+	project                                   *uuid.UUID
+	clearedproject                            bool
+	mentor_reviewer                           *uuid.UUID
+	clearedmentor_reviewer                    bool
+	teacher_reviewer                          *uuid.UUID
+	clearedteacher_reviewer                   bool
+	done                                      bool
+	oldValue                                  func(context.Context) (*APIKeyQuotaRequest, error)
+	predicates                                []predicate.APIKeyQuotaRequest
+}
+
+var _ ent.Mutation = (*APIKeyQuotaRequestMutation)(nil)
+
+// apikeyquotarequestOption allows management of the mutation configuration using functional options.
+type apikeyquotarequestOption func(*APIKeyQuotaRequestMutation)
+
+// newAPIKeyQuotaRequestMutation creates new mutation for the APIKeyQuotaRequest entity.
+func newAPIKeyQuotaRequestMutation(c config, op Op, opts ...apikeyquotarequestOption) *APIKeyQuotaRequestMutation {
+	m := &APIKeyQuotaRequestMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeAPIKeyQuotaRequest,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withAPIKeyQuotaRequestID sets the ID field of the mutation.
+func withAPIKeyQuotaRequestID(id uuid.UUID) apikeyquotarequestOption {
+	return func(m *APIKeyQuotaRequestMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *APIKeyQuotaRequest
+		)
+		m.oldValue = func(ctx context.Context) (*APIKeyQuotaRequest, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().APIKeyQuotaRequest.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withAPIKeyQuotaRequest sets the old APIKeyQuotaRequest of the mutation.
+func withAPIKeyQuotaRequest(node *APIKeyQuotaRequest) apikeyquotarequestOption {
+	return func(m *APIKeyQuotaRequestMutation) {
+		m.oldValue = func(context.Context) (*APIKeyQuotaRequest, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m APIKeyQuotaRequestMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m APIKeyQuotaRequestMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of APIKeyQuotaRequest entities.
+func (m *APIKeyQuotaRequestMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *APIKeyQuotaRequestMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *APIKeyQuotaRequestMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().APIKeyQuotaRequest.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *APIKeyQuotaRequestMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *APIKeyQuotaRequestMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *APIKeyQuotaRequestMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *APIKeyQuotaRequestMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetAPIKeyID sets the "api_key_id" field.
+func (m *APIKeyQuotaRequestMutation) SetAPIKeyID(u uuid.UUID) {
+	m.api_key = &u
+}
+
+// APIKeyID returns the value of the "api_key_id" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) APIKeyID() (r uuid.UUID, exists bool) {
+	v := m.api_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAPIKeyID returns the old "api_key_id" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldAPIKeyID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAPIKeyID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAPIKeyID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAPIKeyID: %w", err)
+	}
+	return oldValue.APIKeyID, nil
+}
+
+// ResetAPIKeyID resets all changes to the "api_key_id" field.
+func (m *APIKeyQuotaRequestMutation) ResetAPIKeyID() {
+	m.api_key = nil
+}
+
+// SetOwnerUserID sets the "owner_user_id" field.
+func (m *APIKeyQuotaRequestMutation) SetOwnerUserID(u uuid.UUID) {
+	m.owner = &u
+}
+
+// OwnerUserID returns the value of the "owner_user_id" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) OwnerUserID() (r uuid.UUID, exists bool) {
+	v := m.owner
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOwnerUserID returns the old "owner_user_id" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldOwnerUserID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOwnerUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOwnerUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOwnerUserID: %w", err)
+	}
+	return oldValue.OwnerUserID, nil
+}
+
+// ResetOwnerUserID resets all changes to the "owner_user_id" field.
+func (m *APIKeyQuotaRequestMutation) ResetOwnerUserID() {
+	m.owner = nil
+}
+
+// SetOrganizationID sets the "organization_id" field.
+func (m *APIKeyQuotaRequestMutation) SetOrganizationID(u uuid.UUID) {
+	m.organization = &u
+}
+
+// OrganizationID returns the value of the "organization_id" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) OrganizationID() (r uuid.UUID, exists bool) {
+	v := m.organization
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOrganizationID returns the old "organization_id" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldOrganizationID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOrganizationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOrganizationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOrganizationID: %w", err)
+	}
+	return oldValue.OrganizationID, nil
+}
+
+// ResetOrganizationID resets all changes to the "organization_id" field.
+func (m *APIKeyQuotaRequestMutation) ResetOrganizationID() {
+	m.organization = nil
+}
+
+// SetProjectID sets the "project_id" field.
+func (m *APIKeyQuotaRequestMutation) SetProjectID(u uuid.UUID) {
+	m.project = &u
+}
+
+// ProjectID returns the value of the "project_id" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) ProjectID() (r uuid.UUID, exists bool) {
+	v := m.project
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProjectID returns the old "project_id" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldProjectID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProjectID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProjectID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProjectID: %w", err)
+	}
+	return oldValue.ProjectID, nil
+}
+
+// ResetProjectID resets all changes to the "project_id" field.
+func (m *APIKeyQuotaRequestMutation) ResetProjectID() {
+	m.project = nil
+}
+
+// SetMentorReviewerID sets the "mentor_reviewer_id" field.
+func (m *APIKeyQuotaRequestMutation) SetMentorReviewerID(u uuid.UUID) {
+	m.mentor_reviewer = &u
+}
+
+// MentorReviewerID returns the value of the "mentor_reviewer_id" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) MentorReviewerID() (r uuid.UUID, exists bool) {
+	v := m.mentor_reviewer
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMentorReviewerID returns the old "mentor_reviewer_id" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldMentorReviewerID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMentorReviewerID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMentorReviewerID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMentorReviewerID: %w", err)
+	}
+	return oldValue.MentorReviewerID, nil
+}
+
+// ClearMentorReviewerID clears the value of the "mentor_reviewer_id" field.
+func (m *APIKeyQuotaRequestMutation) ClearMentorReviewerID() {
+	m.mentor_reviewer = nil
+	m.clearedFields[apikeyquotarequest.FieldMentorReviewerID] = struct{}{}
+}
+
+// MentorReviewerIDCleared returns if the "mentor_reviewer_id" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) MentorReviewerIDCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldMentorReviewerID]
+	return ok
+}
+
+// ResetMentorReviewerID resets all changes to the "mentor_reviewer_id" field.
+func (m *APIKeyQuotaRequestMutation) ResetMentorReviewerID() {
+	m.mentor_reviewer = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldMentorReviewerID)
+}
+
+// SetTeacherReviewerID sets the "teacher_reviewer_id" field.
+func (m *APIKeyQuotaRequestMutation) SetTeacherReviewerID(u uuid.UUID) {
+	m.teacher_reviewer = &u
+}
+
+// TeacherReviewerID returns the value of the "teacher_reviewer_id" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherReviewerID() (r uuid.UUID, exists bool) {
+	v := m.teacher_reviewer
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTeacherReviewerID returns the old "teacher_reviewer_id" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldTeacherReviewerID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTeacherReviewerID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTeacherReviewerID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTeacherReviewerID: %w", err)
+	}
+	return oldValue.TeacherReviewerID, nil
+}
+
+// ClearTeacherReviewerID clears the value of the "teacher_reviewer_id" field.
+func (m *APIKeyQuotaRequestMutation) ClearTeacherReviewerID() {
+	m.teacher_reviewer = nil
+	m.clearedFields[apikeyquotarequest.FieldTeacherReviewerID] = struct{}{}
+}
+
+// TeacherReviewerIDCleared returns if the "teacher_reviewer_id" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherReviewerIDCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldTeacherReviewerID]
+	return ok
+}
+
+// ResetTeacherReviewerID resets all changes to the "teacher_reviewer_id" field.
+func (m *APIKeyQuotaRequestMutation) ResetTeacherReviewerID() {
+	m.teacher_reviewer = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldTeacherReviewerID)
+}
+
+// SetCurrentMonthlyCreditsMilli sets the "current_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) SetCurrentMonthlyCreditsMilli(i int64) {
+	m.current_monthly_credits_milli = &i
+	m.addcurrent_monthly_credits_milli = nil
+}
+
+// CurrentMonthlyCreditsMilli returns the value of the "current_monthly_credits_milli" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) CurrentMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.current_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCurrentMonthlyCreditsMilli returns the old "current_monthly_credits_milli" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldCurrentMonthlyCreditsMilli(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCurrentMonthlyCreditsMilli is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCurrentMonthlyCreditsMilli requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCurrentMonthlyCreditsMilli: %w", err)
+	}
+	return oldValue.CurrentMonthlyCreditsMilli, nil
+}
+
+// AddCurrentMonthlyCreditsMilli adds i to the "current_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) AddCurrentMonthlyCreditsMilli(i int64) {
+	if m.addcurrent_monthly_credits_milli != nil {
+		*m.addcurrent_monthly_credits_milli += i
+	} else {
+		m.addcurrent_monthly_credits_milli = &i
+	}
+}
+
+// AddedCurrentMonthlyCreditsMilli returns the value that was added to the "current_monthly_credits_milli" field in this mutation.
+func (m *APIKeyQuotaRequestMutation) AddedCurrentMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.addcurrent_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCurrentMonthlyCreditsMilli resets all changes to the "current_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) ResetCurrentMonthlyCreditsMilli() {
+	m.current_monthly_credits_milli = nil
+	m.addcurrent_monthly_credits_milli = nil
+}
+
+// SetRequestedMonthlyCreditsMilli sets the "requested_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) SetRequestedMonthlyCreditsMilli(i int64) {
+	m.requested_monthly_credits_milli = &i
+	m.addrequested_monthly_credits_milli = nil
+}
+
+// RequestedMonthlyCreditsMilli returns the value of the "requested_monthly_credits_milli" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) RequestedMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.requested_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRequestedMonthlyCreditsMilli returns the old "requested_monthly_credits_milli" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldRequestedMonthlyCreditsMilli(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRequestedMonthlyCreditsMilli is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRequestedMonthlyCreditsMilli requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRequestedMonthlyCreditsMilli: %w", err)
+	}
+	return oldValue.RequestedMonthlyCreditsMilli, nil
+}
+
+// AddRequestedMonthlyCreditsMilli adds i to the "requested_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) AddRequestedMonthlyCreditsMilli(i int64) {
+	if m.addrequested_monthly_credits_milli != nil {
+		*m.addrequested_monthly_credits_milli += i
+	} else {
+		m.addrequested_monthly_credits_milli = &i
+	}
+}
+
+// AddedRequestedMonthlyCreditsMilli returns the value that was added to the "requested_monthly_credits_milli" field in this mutation.
+func (m *APIKeyQuotaRequestMutation) AddedRequestedMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.addrequested_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRequestedMonthlyCreditsMilli resets all changes to the "requested_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) ResetRequestedMonthlyCreditsMilli() {
+	m.requested_monthly_credits_milli = nil
+	m.addrequested_monthly_credits_milli = nil
+}
+
+// SetMentorApprovedMonthlyCreditsMilli sets the "mentor_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) SetMentorApprovedMonthlyCreditsMilli(i int64) {
+	m.mentor_approved_monthly_credits_milli = &i
+	m.addmentor_approved_monthly_credits_milli = nil
+}
+
+// MentorApprovedMonthlyCreditsMilli returns the value of the "mentor_approved_monthly_credits_milli" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) MentorApprovedMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.mentor_approved_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMentorApprovedMonthlyCreditsMilli returns the old "mentor_approved_monthly_credits_milli" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldMentorApprovedMonthlyCreditsMilli(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMentorApprovedMonthlyCreditsMilli is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMentorApprovedMonthlyCreditsMilli requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMentorApprovedMonthlyCreditsMilli: %w", err)
+	}
+	return oldValue.MentorApprovedMonthlyCreditsMilli, nil
+}
+
+// AddMentorApprovedMonthlyCreditsMilli adds i to the "mentor_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) AddMentorApprovedMonthlyCreditsMilli(i int64) {
+	if m.addmentor_approved_monthly_credits_milli != nil {
+		*m.addmentor_approved_monthly_credits_milli += i
+	} else {
+		m.addmentor_approved_monthly_credits_milli = &i
+	}
+}
+
+// AddedMentorApprovedMonthlyCreditsMilli returns the value that was added to the "mentor_approved_monthly_credits_milli" field in this mutation.
+func (m *APIKeyQuotaRequestMutation) AddedMentorApprovedMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.addmentor_approved_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearMentorApprovedMonthlyCreditsMilli clears the value of the "mentor_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) ClearMentorApprovedMonthlyCreditsMilli() {
+	m.mentor_approved_monthly_credits_milli = nil
+	m.addmentor_approved_monthly_credits_milli = nil
+	m.clearedFields[apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli] = struct{}{}
+}
+
+// MentorApprovedMonthlyCreditsMilliCleared returns if the "mentor_approved_monthly_credits_milli" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) MentorApprovedMonthlyCreditsMilliCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli]
+	return ok
+}
+
+// ResetMentorApprovedMonthlyCreditsMilli resets all changes to the "mentor_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) ResetMentorApprovedMonthlyCreditsMilli() {
+	m.mentor_approved_monthly_credits_milli = nil
+	m.addmentor_approved_monthly_credits_milli = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli)
+}
+
+// SetTeacherApprovedMonthlyCreditsMilli sets the "teacher_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) SetTeacherApprovedMonthlyCreditsMilli(i int64) {
+	m.teacher_approved_monthly_credits_milli = &i
+	m.addteacher_approved_monthly_credits_milli = nil
+}
+
+// TeacherApprovedMonthlyCreditsMilli returns the value of the "teacher_approved_monthly_credits_milli" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherApprovedMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.teacher_approved_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTeacherApprovedMonthlyCreditsMilli returns the old "teacher_approved_monthly_credits_milli" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldTeacherApprovedMonthlyCreditsMilli(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTeacherApprovedMonthlyCreditsMilli is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTeacherApprovedMonthlyCreditsMilli requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTeacherApprovedMonthlyCreditsMilli: %w", err)
+	}
+	return oldValue.TeacherApprovedMonthlyCreditsMilli, nil
+}
+
+// AddTeacherApprovedMonthlyCreditsMilli adds i to the "teacher_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) AddTeacherApprovedMonthlyCreditsMilli(i int64) {
+	if m.addteacher_approved_monthly_credits_milli != nil {
+		*m.addteacher_approved_monthly_credits_milli += i
+	} else {
+		m.addteacher_approved_monthly_credits_milli = &i
+	}
+}
+
+// AddedTeacherApprovedMonthlyCreditsMilli returns the value that was added to the "teacher_approved_monthly_credits_milli" field in this mutation.
+func (m *APIKeyQuotaRequestMutation) AddedTeacherApprovedMonthlyCreditsMilli() (r int64, exists bool) {
+	v := m.addteacher_approved_monthly_credits_milli
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearTeacherApprovedMonthlyCreditsMilli clears the value of the "teacher_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) ClearTeacherApprovedMonthlyCreditsMilli() {
+	m.teacher_approved_monthly_credits_milli = nil
+	m.addteacher_approved_monthly_credits_milli = nil
+	m.clearedFields[apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli] = struct{}{}
+}
+
+// TeacherApprovedMonthlyCreditsMilliCleared returns if the "teacher_approved_monthly_credits_milli" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherApprovedMonthlyCreditsMilliCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli]
+	return ok
+}
+
+// ResetTeacherApprovedMonthlyCreditsMilli resets all changes to the "teacher_approved_monthly_credits_milli" field.
+func (m *APIKeyQuotaRequestMutation) ResetTeacherApprovedMonthlyCreditsMilli() {
+	m.teacher_approved_monthly_credits_milli = nil
+	m.addteacher_approved_monthly_credits_milli = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli)
+}
+
+// SetReason sets the "reason" field.
+func (m *APIKeyQuotaRequestMutation) SetReason(s string) {
+	m.reason = &s
+}
+
+// Reason returns the value of the "reason" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) Reason() (r string, exists bool) {
+	v := m.reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReason returns the old "reason" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldReason(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReason: %w", err)
+	}
+	return oldValue.Reason, nil
+}
+
+// ResetReason resets all changes to the "reason" field.
+func (m *APIKeyQuotaRequestMutation) ResetReason() {
+	m.reason = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *APIKeyQuotaRequestMutation) SetStatus(a apikeyquotarequest.Status) {
+	m.status = &a
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) Status() (r apikeyquotarequest.Status, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldStatus(ctx context.Context) (v apikeyquotarequest.Status, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *APIKeyQuotaRequestMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetMentorReviewedAt sets the "mentor_reviewed_at" field.
+func (m *APIKeyQuotaRequestMutation) SetMentorReviewedAt(t time.Time) {
+	m.mentor_reviewed_at = &t
+}
+
+// MentorReviewedAt returns the value of the "mentor_reviewed_at" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) MentorReviewedAt() (r time.Time, exists bool) {
+	v := m.mentor_reviewed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMentorReviewedAt returns the old "mentor_reviewed_at" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldMentorReviewedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMentorReviewedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMentorReviewedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMentorReviewedAt: %w", err)
+	}
+	return oldValue.MentorReviewedAt, nil
+}
+
+// ClearMentorReviewedAt clears the value of the "mentor_reviewed_at" field.
+func (m *APIKeyQuotaRequestMutation) ClearMentorReviewedAt() {
+	m.mentor_reviewed_at = nil
+	m.clearedFields[apikeyquotarequest.FieldMentorReviewedAt] = struct{}{}
+}
+
+// MentorReviewedAtCleared returns if the "mentor_reviewed_at" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) MentorReviewedAtCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldMentorReviewedAt]
+	return ok
+}
+
+// ResetMentorReviewedAt resets all changes to the "mentor_reviewed_at" field.
+func (m *APIKeyQuotaRequestMutation) ResetMentorReviewedAt() {
+	m.mentor_reviewed_at = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldMentorReviewedAt)
+}
+
+// SetMentorComment sets the "mentor_comment" field.
+func (m *APIKeyQuotaRequestMutation) SetMentorComment(s string) {
+	m.mentor_comment = &s
+}
+
+// MentorComment returns the value of the "mentor_comment" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) MentorComment() (r string, exists bool) {
+	v := m.mentor_comment
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMentorComment returns the old "mentor_comment" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldMentorComment(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMentorComment is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMentorComment requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMentorComment: %w", err)
+	}
+	return oldValue.MentorComment, nil
+}
+
+// ClearMentorComment clears the value of the "mentor_comment" field.
+func (m *APIKeyQuotaRequestMutation) ClearMentorComment() {
+	m.mentor_comment = nil
+	m.clearedFields[apikeyquotarequest.FieldMentorComment] = struct{}{}
+}
+
+// MentorCommentCleared returns if the "mentor_comment" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) MentorCommentCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldMentorComment]
+	return ok
+}
+
+// ResetMentorComment resets all changes to the "mentor_comment" field.
+func (m *APIKeyQuotaRequestMutation) ResetMentorComment() {
+	m.mentor_comment = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldMentorComment)
+}
+
+// SetTeacherReviewedAt sets the "teacher_reviewed_at" field.
+func (m *APIKeyQuotaRequestMutation) SetTeacherReviewedAt(t time.Time) {
+	m.teacher_reviewed_at = &t
+}
+
+// TeacherReviewedAt returns the value of the "teacher_reviewed_at" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherReviewedAt() (r time.Time, exists bool) {
+	v := m.teacher_reviewed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTeacherReviewedAt returns the old "teacher_reviewed_at" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldTeacherReviewedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTeacherReviewedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTeacherReviewedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTeacherReviewedAt: %w", err)
+	}
+	return oldValue.TeacherReviewedAt, nil
+}
+
+// ClearTeacherReviewedAt clears the value of the "teacher_reviewed_at" field.
+func (m *APIKeyQuotaRequestMutation) ClearTeacherReviewedAt() {
+	m.teacher_reviewed_at = nil
+	m.clearedFields[apikeyquotarequest.FieldTeacherReviewedAt] = struct{}{}
+}
+
+// TeacherReviewedAtCleared returns if the "teacher_reviewed_at" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherReviewedAtCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldTeacherReviewedAt]
+	return ok
+}
+
+// ResetTeacherReviewedAt resets all changes to the "teacher_reviewed_at" field.
+func (m *APIKeyQuotaRequestMutation) ResetTeacherReviewedAt() {
+	m.teacher_reviewed_at = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldTeacherReviewedAt)
+}
+
+// SetTeacherComment sets the "teacher_comment" field.
+func (m *APIKeyQuotaRequestMutation) SetTeacherComment(s string) {
+	m.teacher_comment = &s
+}
+
+// TeacherComment returns the value of the "teacher_comment" field in the mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherComment() (r string, exists bool) {
+	v := m.teacher_comment
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTeacherComment returns the old "teacher_comment" field's value of the APIKeyQuotaRequest entity.
+// If the APIKeyQuotaRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyQuotaRequestMutation) OldTeacherComment(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTeacherComment is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTeacherComment requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTeacherComment: %w", err)
+	}
+	return oldValue.TeacherComment, nil
+}
+
+// ClearTeacherComment clears the value of the "teacher_comment" field.
+func (m *APIKeyQuotaRequestMutation) ClearTeacherComment() {
+	m.teacher_comment = nil
+	m.clearedFields[apikeyquotarequest.FieldTeacherComment] = struct{}{}
+}
+
+// TeacherCommentCleared returns if the "teacher_comment" field was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) TeacherCommentCleared() bool {
+	_, ok := m.clearedFields[apikeyquotarequest.FieldTeacherComment]
+	return ok
+}
+
+// ResetTeacherComment resets all changes to the "teacher_comment" field.
+func (m *APIKeyQuotaRequestMutation) ResetTeacherComment() {
+	m.teacher_comment = nil
+	delete(m.clearedFields, apikeyquotarequest.FieldTeacherComment)
+}
+
+// ClearAPIKey clears the "api_key" edge to the APIKey entity.
+func (m *APIKeyQuotaRequestMutation) ClearAPIKey() {
+	m.clearedapi_key = true
+	m.clearedFields[apikeyquotarequest.FieldAPIKeyID] = struct{}{}
+}
+
+// APIKeyCleared reports if the "api_key" edge to the APIKey entity was cleared.
+func (m *APIKeyQuotaRequestMutation) APIKeyCleared() bool {
+	return m.clearedapi_key
+}
+
+// APIKeyIDs returns the "api_key" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// APIKeyID instead. It exists only for internal usage by the builders.
+func (m *APIKeyQuotaRequestMutation) APIKeyIDs() (ids []uuid.UUID) {
+	if id := m.api_key; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetAPIKey resets all changes to the "api_key" edge.
+func (m *APIKeyQuotaRequestMutation) ResetAPIKey() {
+	m.api_key = nil
+	m.clearedapi_key = false
+}
+
+// SetOwnerID sets the "owner" edge to the User entity by id.
+func (m *APIKeyQuotaRequestMutation) SetOwnerID(id uuid.UUID) {
+	m.owner = &id
+}
+
+// ClearOwner clears the "owner" edge to the User entity.
+func (m *APIKeyQuotaRequestMutation) ClearOwner() {
+	m.clearedowner = true
+	m.clearedFields[apikeyquotarequest.FieldOwnerUserID] = struct{}{}
+}
+
+// OwnerCleared reports if the "owner" edge to the User entity was cleared.
+func (m *APIKeyQuotaRequestMutation) OwnerCleared() bool {
+	return m.clearedowner
+}
+
+// OwnerID returns the "owner" edge ID in the mutation.
+func (m *APIKeyQuotaRequestMutation) OwnerID() (id uuid.UUID, exists bool) {
+	if m.owner != nil {
+		return *m.owner, true
+	}
+	return
+}
+
+// OwnerIDs returns the "owner" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// OwnerID instead. It exists only for internal usage by the builders.
+func (m *APIKeyQuotaRequestMutation) OwnerIDs() (ids []uuid.UUID) {
+	if id := m.owner; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetOwner resets all changes to the "owner" edge.
+func (m *APIKeyQuotaRequestMutation) ResetOwner() {
+	m.owner = nil
+	m.clearedowner = false
+}
+
+// ClearOrganization clears the "organization" edge to the Organization entity.
+func (m *APIKeyQuotaRequestMutation) ClearOrganization() {
+	m.clearedorganization = true
+	m.clearedFields[apikeyquotarequest.FieldOrganizationID] = struct{}{}
+}
+
+// OrganizationCleared reports if the "organization" edge to the Organization entity was cleared.
+func (m *APIKeyQuotaRequestMutation) OrganizationCleared() bool {
+	return m.clearedorganization
+}
+
+// OrganizationIDs returns the "organization" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// OrganizationID instead. It exists only for internal usage by the builders.
+func (m *APIKeyQuotaRequestMutation) OrganizationIDs() (ids []uuid.UUID) {
+	if id := m.organization; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetOrganization resets all changes to the "organization" edge.
+func (m *APIKeyQuotaRequestMutation) ResetOrganization() {
+	m.organization = nil
+	m.clearedorganization = false
+}
+
+// ClearProject clears the "project" edge to the Project entity.
+func (m *APIKeyQuotaRequestMutation) ClearProject() {
+	m.clearedproject = true
+	m.clearedFields[apikeyquotarequest.FieldProjectID] = struct{}{}
+}
+
+// ProjectCleared reports if the "project" edge to the Project entity was cleared.
+func (m *APIKeyQuotaRequestMutation) ProjectCleared() bool {
+	return m.clearedproject
+}
+
+// ProjectIDs returns the "project" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProjectID instead. It exists only for internal usage by the builders.
+func (m *APIKeyQuotaRequestMutation) ProjectIDs() (ids []uuid.UUID) {
+	if id := m.project; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProject resets all changes to the "project" edge.
+func (m *APIKeyQuotaRequestMutation) ResetProject() {
+	m.project = nil
+	m.clearedproject = false
+}
+
+// ClearMentorReviewer clears the "mentor_reviewer" edge to the User entity.
+func (m *APIKeyQuotaRequestMutation) ClearMentorReviewer() {
+	m.clearedmentor_reviewer = true
+	m.clearedFields[apikeyquotarequest.FieldMentorReviewerID] = struct{}{}
+}
+
+// MentorReviewerCleared reports if the "mentor_reviewer" edge to the User entity was cleared.
+func (m *APIKeyQuotaRequestMutation) MentorReviewerCleared() bool {
+	return m.MentorReviewerIDCleared() || m.clearedmentor_reviewer
+}
+
+// MentorReviewerIDs returns the "mentor_reviewer" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// MentorReviewerID instead. It exists only for internal usage by the builders.
+func (m *APIKeyQuotaRequestMutation) MentorReviewerIDs() (ids []uuid.UUID) {
+	if id := m.mentor_reviewer; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetMentorReviewer resets all changes to the "mentor_reviewer" edge.
+func (m *APIKeyQuotaRequestMutation) ResetMentorReviewer() {
+	m.mentor_reviewer = nil
+	m.clearedmentor_reviewer = false
+}
+
+// ClearTeacherReviewer clears the "teacher_reviewer" edge to the User entity.
+func (m *APIKeyQuotaRequestMutation) ClearTeacherReviewer() {
+	m.clearedteacher_reviewer = true
+	m.clearedFields[apikeyquotarequest.FieldTeacherReviewerID] = struct{}{}
+}
+
+// TeacherReviewerCleared reports if the "teacher_reviewer" edge to the User entity was cleared.
+func (m *APIKeyQuotaRequestMutation) TeacherReviewerCleared() bool {
+	return m.TeacherReviewerIDCleared() || m.clearedteacher_reviewer
+}
+
+// TeacherReviewerIDs returns the "teacher_reviewer" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// TeacherReviewerID instead. It exists only for internal usage by the builders.
+func (m *APIKeyQuotaRequestMutation) TeacherReviewerIDs() (ids []uuid.UUID) {
+	if id := m.teacher_reviewer; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetTeacherReviewer resets all changes to the "teacher_reviewer" edge.
+func (m *APIKeyQuotaRequestMutation) ResetTeacherReviewer() {
+	m.teacher_reviewer = nil
+	m.clearedteacher_reviewer = false
+}
+
+// Where appends a list predicates to the APIKeyQuotaRequestMutation builder.
+func (m *APIKeyQuotaRequestMutation) Where(ps ...predicate.APIKeyQuotaRequest) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the APIKeyQuotaRequestMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *APIKeyQuotaRequestMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.APIKeyQuotaRequest, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *APIKeyQuotaRequestMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *APIKeyQuotaRequestMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (APIKeyQuotaRequest).
+func (m *APIKeyQuotaRequestMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *APIKeyQuotaRequestMutation) Fields() []string {
+	fields := make([]string, 0, 18)
+	if m.created_at != nil {
+		fields = append(fields, apikeyquotarequest.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, apikeyquotarequest.FieldUpdatedAt)
+	}
+	if m.api_key != nil {
+		fields = append(fields, apikeyquotarequest.FieldAPIKeyID)
+	}
+	if m.owner != nil {
+		fields = append(fields, apikeyquotarequest.FieldOwnerUserID)
+	}
+	if m.organization != nil {
+		fields = append(fields, apikeyquotarequest.FieldOrganizationID)
+	}
+	if m.project != nil {
+		fields = append(fields, apikeyquotarequest.FieldProjectID)
+	}
+	if m.mentor_reviewer != nil {
+		fields = append(fields, apikeyquotarequest.FieldMentorReviewerID)
+	}
+	if m.teacher_reviewer != nil {
+		fields = append(fields, apikeyquotarequest.FieldTeacherReviewerID)
+	}
+	if m.current_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldCurrentMonthlyCreditsMilli)
+	}
+	if m.requested_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldRequestedMonthlyCreditsMilli)
+	}
+	if m.mentor_approved_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli)
+	}
+	if m.teacher_approved_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli)
+	}
+	if m.reason != nil {
+		fields = append(fields, apikeyquotarequest.FieldReason)
+	}
+	if m.status != nil {
+		fields = append(fields, apikeyquotarequest.FieldStatus)
+	}
+	if m.mentor_reviewed_at != nil {
+		fields = append(fields, apikeyquotarequest.FieldMentorReviewedAt)
+	}
+	if m.mentor_comment != nil {
+		fields = append(fields, apikeyquotarequest.FieldMentorComment)
+	}
+	if m.teacher_reviewed_at != nil {
+		fields = append(fields, apikeyquotarequest.FieldTeacherReviewedAt)
+	}
+	if m.teacher_comment != nil {
+		fields = append(fields, apikeyquotarequest.FieldTeacherComment)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *APIKeyQuotaRequestMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case apikeyquotarequest.FieldCreatedAt:
+		return m.CreatedAt()
+	case apikeyquotarequest.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case apikeyquotarequest.FieldAPIKeyID:
+		return m.APIKeyID()
+	case apikeyquotarequest.FieldOwnerUserID:
+		return m.OwnerUserID()
+	case apikeyquotarequest.FieldOrganizationID:
+		return m.OrganizationID()
+	case apikeyquotarequest.FieldProjectID:
+		return m.ProjectID()
+	case apikeyquotarequest.FieldMentorReviewerID:
+		return m.MentorReviewerID()
+	case apikeyquotarequest.FieldTeacherReviewerID:
+		return m.TeacherReviewerID()
+	case apikeyquotarequest.FieldCurrentMonthlyCreditsMilli:
+		return m.CurrentMonthlyCreditsMilli()
+	case apikeyquotarequest.FieldRequestedMonthlyCreditsMilli:
+		return m.RequestedMonthlyCreditsMilli()
+	case apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli:
+		return m.MentorApprovedMonthlyCreditsMilli()
+	case apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli:
+		return m.TeacherApprovedMonthlyCreditsMilli()
+	case apikeyquotarequest.FieldReason:
+		return m.Reason()
+	case apikeyquotarequest.FieldStatus:
+		return m.Status()
+	case apikeyquotarequest.FieldMentorReviewedAt:
+		return m.MentorReviewedAt()
+	case apikeyquotarequest.FieldMentorComment:
+		return m.MentorComment()
+	case apikeyquotarequest.FieldTeacherReviewedAt:
+		return m.TeacherReviewedAt()
+	case apikeyquotarequest.FieldTeacherComment:
+		return m.TeacherComment()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *APIKeyQuotaRequestMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case apikeyquotarequest.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case apikeyquotarequest.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case apikeyquotarequest.FieldAPIKeyID:
+		return m.OldAPIKeyID(ctx)
+	case apikeyquotarequest.FieldOwnerUserID:
+		return m.OldOwnerUserID(ctx)
+	case apikeyquotarequest.FieldOrganizationID:
+		return m.OldOrganizationID(ctx)
+	case apikeyquotarequest.FieldProjectID:
+		return m.OldProjectID(ctx)
+	case apikeyquotarequest.FieldMentorReviewerID:
+		return m.OldMentorReviewerID(ctx)
+	case apikeyquotarequest.FieldTeacherReviewerID:
+		return m.OldTeacherReviewerID(ctx)
+	case apikeyquotarequest.FieldCurrentMonthlyCreditsMilli:
+		return m.OldCurrentMonthlyCreditsMilli(ctx)
+	case apikeyquotarequest.FieldRequestedMonthlyCreditsMilli:
+		return m.OldRequestedMonthlyCreditsMilli(ctx)
+	case apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli:
+		return m.OldMentorApprovedMonthlyCreditsMilli(ctx)
+	case apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli:
+		return m.OldTeacherApprovedMonthlyCreditsMilli(ctx)
+	case apikeyquotarequest.FieldReason:
+		return m.OldReason(ctx)
+	case apikeyquotarequest.FieldStatus:
+		return m.OldStatus(ctx)
+	case apikeyquotarequest.FieldMentorReviewedAt:
+		return m.OldMentorReviewedAt(ctx)
+	case apikeyquotarequest.FieldMentorComment:
+		return m.OldMentorComment(ctx)
+	case apikeyquotarequest.FieldTeacherReviewedAt:
+		return m.OldTeacherReviewedAt(ctx)
+	case apikeyquotarequest.FieldTeacherComment:
+		return m.OldTeacherComment(ctx)
+	}
+	return nil, fmt.Errorf("unknown APIKeyQuotaRequest field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *APIKeyQuotaRequestMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case apikeyquotarequest.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case apikeyquotarequest.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case apikeyquotarequest.FieldAPIKeyID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAPIKeyID(v)
+		return nil
+	case apikeyquotarequest.FieldOwnerUserID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOwnerUserID(v)
+		return nil
+	case apikeyquotarequest.FieldOrganizationID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOrganizationID(v)
+		return nil
+	case apikeyquotarequest.FieldProjectID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProjectID(v)
+		return nil
+	case apikeyquotarequest.FieldMentorReviewerID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMentorReviewerID(v)
+		return nil
+	case apikeyquotarequest.FieldTeacherReviewerID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTeacherReviewerID(v)
+		return nil
+	case apikeyquotarequest.FieldCurrentMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCurrentMonthlyCreditsMilli(v)
+		return nil
+	case apikeyquotarequest.FieldRequestedMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRequestedMonthlyCreditsMilli(v)
+		return nil
+	case apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMentorApprovedMonthlyCreditsMilli(v)
+		return nil
+	case apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTeacherApprovedMonthlyCreditsMilli(v)
+		return nil
+	case apikeyquotarequest.FieldReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReason(v)
+		return nil
+	case apikeyquotarequest.FieldStatus:
+		v, ok := value.(apikeyquotarequest.Status)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case apikeyquotarequest.FieldMentorReviewedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMentorReviewedAt(v)
+		return nil
+	case apikeyquotarequest.FieldMentorComment:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMentorComment(v)
+		return nil
+	case apikeyquotarequest.FieldTeacherReviewedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTeacherReviewedAt(v)
+		return nil
+	case apikeyquotarequest.FieldTeacherComment:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTeacherComment(v)
+		return nil
+	}
+	return fmt.Errorf("unknown APIKeyQuotaRequest field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *APIKeyQuotaRequestMutation) AddedFields() []string {
+	var fields []string
+	if m.addcurrent_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldCurrentMonthlyCreditsMilli)
+	}
+	if m.addrequested_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldRequestedMonthlyCreditsMilli)
+	}
+	if m.addmentor_approved_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli)
+	}
+	if m.addteacher_approved_monthly_credits_milli != nil {
+		fields = append(fields, apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *APIKeyQuotaRequestMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case apikeyquotarequest.FieldCurrentMonthlyCreditsMilli:
+		return m.AddedCurrentMonthlyCreditsMilli()
+	case apikeyquotarequest.FieldRequestedMonthlyCreditsMilli:
+		return m.AddedRequestedMonthlyCreditsMilli()
+	case apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli:
+		return m.AddedMentorApprovedMonthlyCreditsMilli()
+	case apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli:
+		return m.AddedTeacherApprovedMonthlyCreditsMilli()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *APIKeyQuotaRequestMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case apikeyquotarequest.FieldCurrentMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCurrentMonthlyCreditsMilli(v)
+		return nil
+	case apikeyquotarequest.FieldRequestedMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRequestedMonthlyCreditsMilli(v)
+		return nil
+	case apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMentorApprovedMonthlyCreditsMilli(v)
+		return nil
+	case apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTeacherApprovedMonthlyCreditsMilli(v)
+		return nil
+	}
+	return fmt.Errorf("unknown APIKeyQuotaRequest numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *APIKeyQuotaRequestMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(apikeyquotarequest.FieldMentorReviewerID) {
+		fields = append(fields, apikeyquotarequest.FieldMentorReviewerID)
+	}
+	if m.FieldCleared(apikeyquotarequest.FieldTeacherReviewerID) {
+		fields = append(fields, apikeyquotarequest.FieldTeacherReviewerID)
+	}
+	if m.FieldCleared(apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli) {
+		fields = append(fields, apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli)
+	}
+	if m.FieldCleared(apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli) {
+		fields = append(fields, apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli)
+	}
+	if m.FieldCleared(apikeyquotarequest.FieldMentorReviewedAt) {
+		fields = append(fields, apikeyquotarequest.FieldMentorReviewedAt)
+	}
+	if m.FieldCleared(apikeyquotarequest.FieldMentorComment) {
+		fields = append(fields, apikeyquotarequest.FieldMentorComment)
+	}
+	if m.FieldCleared(apikeyquotarequest.FieldTeacherReviewedAt) {
+		fields = append(fields, apikeyquotarequest.FieldTeacherReviewedAt)
+	}
+	if m.FieldCleared(apikeyquotarequest.FieldTeacherComment) {
+		fields = append(fields, apikeyquotarequest.FieldTeacherComment)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *APIKeyQuotaRequestMutation) ClearField(name string) error {
+	switch name {
+	case apikeyquotarequest.FieldMentorReviewerID:
+		m.ClearMentorReviewerID()
+		return nil
+	case apikeyquotarequest.FieldTeacherReviewerID:
+		m.ClearTeacherReviewerID()
+		return nil
+	case apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli:
+		m.ClearMentorApprovedMonthlyCreditsMilli()
+		return nil
+	case apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli:
+		m.ClearTeacherApprovedMonthlyCreditsMilli()
+		return nil
+	case apikeyquotarequest.FieldMentorReviewedAt:
+		m.ClearMentorReviewedAt()
+		return nil
+	case apikeyquotarequest.FieldMentorComment:
+		m.ClearMentorComment()
+		return nil
+	case apikeyquotarequest.FieldTeacherReviewedAt:
+		m.ClearTeacherReviewedAt()
+		return nil
+	case apikeyquotarequest.FieldTeacherComment:
+		m.ClearTeacherComment()
+		return nil
+	}
+	return fmt.Errorf("unknown APIKeyQuotaRequest nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *APIKeyQuotaRequestMutation) ResetField(name string) error {
+	switch name {
+	case apikeyquotarequest.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case apikeyquotarequest.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case apikeyquotarequest.FieldAPIKeyID:
+		m.ResetAPIKeyID()
+		return nil
+	case apikeyquotarequest.FieldOwnerUserID:
+		m.ResetOwnerUserID()
+		return nil
+	case apikeyquotarequest.FieldOrganizationID:
+		m.ResetOrganizationID()
+		return nil
+	case apikeyquotarequest.FieldProjectID:
+		m.ResetProjectID()
+		return nil
+	case apikeyquotarequest.FieldMentorReviewerID:
+		m.ResetMentorReviewerID()
+		return nil
+	case apikeyquotarequest.FieldTeacherReviewerID:
+		m.ResetTeacherReviewerID()
+		return nil
+	case apikeyquotarequest.FieldCurrentMonthlyCreditsMilli:
+		m.ResetCurrentMonthlyCreditsMilli()
+		return nil
+	case apikeyquotarequest.FieldRequestedMonthlyCreditsMilli:
+		m.ResetRequestedMonthlyCreditsMilli()
+		return nil
+	case apikeyquotarequest.FieldMentorApprovedMonthlyCreditsMilli:
+		m.ResetMentorApprovedMonthlyCreditsMilli()
+		return nil
+	case apikeyquotarequest.FieldTeacherApprovedMonthlyCreditsMilli:
+		m.ResetTeacherApprovedMonthlyCreditsMilli()
+		return nil
+	case apikeyquotarequest.FieldReason:
+		m.ResetReason()
+		return nil
+	case apikeyquotarequest.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case apikeyquotarequest.FieldMentorReviewedAt:
+		m.ResetMentorReviewedAt()
+		return nil
+	case apikeyquotarequest.FieldMentorComment:
+		m.ResetMentorComment()
+		return nil
+	case apikeyquotarequest.FieldTeacherReviewedAt:
+		m.ResetTeacherReviewedAt()
+		return nil
+	case apikeyquotarequest.FieldTeacherComment:
+		m.ResetTeacherComment()
+		return nil
+	}
+	return fmt.Errorf("unknown APIKeyQuotaRequest field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *APIKeyQuotaRequestMutation) AddedEdges() []string {
+	edges := make([]string, 0, 6)
+	if m.api_key != nil {
+		edges = append(edges, apikeyquotarequest.EdgeAPIKey)
+	}
+	if m.owner != nil {
+		edges = append(edges, apikeyquotarequest.EdgeOwner)
+	}
+	if m.organization != nil {
+		edges = append(edges, apikeyquotarequest.EdgeOrganization)
+	}
+	if m.project != nil {
+		edges = append(edges, apikeyquotarequest.EdgeProject)
+	}
+	if m.mentor_reviewer != nil {
+		edges = append(edges, apikeyquotarequest.EdgeMentorReviewer)
+	}
+	if m.teacher_reviewer != nil {
+		edges = append(edges, apikeyquotarequest.EdgeTeacherReviewer)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *APIKeyQuotaRequestMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case apikeyquotarequest.EdgeAPIKey:
+		if id := m.api_key; id != nil {
+			return []ent.Value{*id}
+		}
+	case apikeyquotarequest.EdgeOwner:
+		if id := m.owner; id != nil {
+			return []ent.Value{*id}
+		}
+	case apikeyquotarequest.EdgeOrganization:
+		if id := m.organization; id != nil {
+			return []ent.Value{*id}
+		}
+	case apikeyquotarequest.EdgeProject:
+		if id := m.project; id != nil {
+			return []ent.Value{*id}
+		}
+	case apikeyquotarequest.EdgeMentorReviewer:
+		if id := m.mentor_reviewer; id != nil {
+			return []ent.Value{*id}
+		}
+	case apikeyquotarequest.EdgeTeacherReviewer:
+		if id := m.teacher_reviewer; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *APIKeyQuotaRequestMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 6)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *APIKeyQuotaRequestMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 6)
+	if m.clearedapi_key {
+		edges = append(edges, apikeyquotarequest.EdgeAPIKey)
+	}
+	if m.clearedowner {
+		edges = append(edges, apikeyquotarequest.EdgeOwner)
+	}
+	if m.clearedorganization {
+		edges = append(edges, apikeyquotarequest.EdgeOrganization)
+	}
+	if m.clearedproject {
+		edges = append(edges, apikeyquotarequest.EdgeProject)
+	}
+	if m.clearedmentor_reviewer {
+		edges = append(edges, apikeyquotarequest.EdgeMentorReviewer)
+	}
+	if m.clearedteacher_reviewer {
+		edges = append(edges, apikeyquotarequest.EdgeTeacherReviewer)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *APIKeyQuotaRequestMutation) EdgeCleared(name string) bool {
+	switch name {
+	case apikeyquotarequest.EdgeAPIKey:
+		return m.clearedapi_key
+	case apikeyquotarequest.EdgeOwner:
+		return m.clearedowner
+	case apikeyquotarequest.EdgeOrganization:
+		return m.clearedorganization
+	case apikeyquotarequest.EdgeProject:
+		return m.clearedproject
+	case apikeyquotarequest.EdgeMentorReviewer:
+		return m.clearedmentor_reviewer
+	case apikeyquotarequest.EdgeTeacherReviewer:
+		return m.clearedteacher_reviewer
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *APIKeyQuotaRequestMutation) ClearEdge(name string) error {
+	switch name {
+	case apikeyquotarequest.EdgeAPIKey:
+		m.ClearAPIKey()
+		return nil
+	case apikeyquotarequest.EdgeOwner:
+		m.ClearOwner()
+		return nil
+	case apikeyquotarequest.EdgeOrganization:
+		m.ClearOrganization()
+		return nil
+	case apikeyquotarequest.EdgeProject:
+		m.ClearProject()
+		return nil
+	case apikeyquotarequest.EdgeMentorReviewer:
+		m.ClearMentorReviewer()
+		return nil
+	case apikeyquotarequest.EdgeTeacherReviewer:
+		m.ClearTeacherReviewer()
+		return nil
+	}
+	return fmt.Errorf("unknown APIKeyQuotaRequest unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *APIKeyQuotaRequestMutation) ResetEdge(name string) error {
+	switch name {
+	case apikeyquotarequest.EdgeAPIKey:
+		m.ResetAPIKey()
+		return nil
+	case apikeyquotarequest.EdgeOwner:
+		m.ResetOwner()
+		return nil
+	case apikeyquotarequest.EdgeOrganization:
+		m.ResetOrganization()
+		return nil
+	case apikeyquotarequest.EdgeProject:
+		m.ResetProject()
+		return nil
+	case apikeyquotarequest.EdgeMentorReviewer:
+		m.ResetMentorReviewer()
+		return nil
+	case apikeyquotarequest.EdgeTeacherReviewer:
+		m.ResetTeacherReviewer()
+		return nil
+	}
+	return fmt.Errorf("unknown APIKeyQuotaRequest edge %s", name)
 }
 
 // GatewayCallMutation represents an operation that mutates the GatewayCall nodes in the graph.
@@ -14568,24 +16492,27 @@ func (m *MonthlyUsageCubeMutation) ResetEdge(name string) error {
 // OrganizationMutation represents an operation that mutates the Organization nodes in the graph.
 type OrganizationMutation struct {
 	config
-	op                 Op
-	typ                string
-	id                 *uuid.UUID
-	created_at         *time.Time
-	updated_at         *time.Time
-	name               *string
-	description        *string
-	status             *organization.Status
-	clearedFields      map[string]struct{}
-	memberships        map[uuid.UUID]struct{}
-	removedmemberships map[uuid.UUID]struct{}
-	clearedmemberships bool
-	projects           map[uuid.UUID]struct{}
-	removedprojects    map[uuid.UUID]struct{}
-	clearedprojects    bool
-	done               bool
-	oldValue           func(context.Context) (*Organization, error)
-	predicates         []predicate.Organization
+	op                    Op
+	typ                   string
+	id                    *uuid.UUID
+	created_at            *time.Time
+	updated_at            *time.Time
+	name                  *string
+	description           *string
+	status                *organization.Status
+	clearedFields         map[string]struct{}
+	memberships           map[uuid.UUID]struct{}
+	removedmemberships    map[uuid.UUID]struct{}
+	clearedmemberships    bool
+	projects              map[uuid.UUID]struct{}
+	removedprojects       map[uuid.UUID]struct{}
+	clearedprojects       bool
+	quota_requests        map[uuid.UUID]struct{}
+	removedquota_requests map[uuid.UUID]struct{}
+	clearedquota_requests bool
+	done                  bool
+	oldValue              func(context.Context) (*Organization, error)
+	predicates            []predicate.Organization
 }
 
 var _ ent.Mutation = (*OrganizationMutation)(nil)
@@ -14993,6 +16920,60 @@ func (m *OrganizationMutation) ResetProjects() {
 	m.removedprojects = nil
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by ids.
+func (m *OrganizationMutation) AddQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.quota_requests == nil {
+		m.quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// ClearQuotaRequests clears the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *OrganizationMutation) ClearQuotaRequests() {
+	m.clearedquota_requests = true
+}
+
+// QuotaRequestsCleared reports if the "quota_requests" edge to the APIKeyQuotaRequest entity was cleared.
+func (m *OrganizationMutation) QuotaRequestsCleared() bool {
+	return m.clearedquota_requests
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (m *OrganizationMutation) RemoveQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.removedquota_requests == nil {
+		m.removedquota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.quota_requests, ids[i])
+		m.removedquota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedQuotaRequests returns the removed IDs of the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *OrganizationMutation) RemovedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.removedquota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// QuotaRequestsIDs returns the "quota_requests" edge IDs in the mutation.
+func (m *OrganizationMutation) QuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetQuotaRequests resets all changes to the "quota_requests" edge.
+func (m *OrganizationMutation) ResetQuotaRequests() {
+	m.quota_requests = nil
+	m.clearedquota_requests = false
+	m.removedquota_requests = nil
+}
+
 // Where appends a list predicates to the OrganizationMutation builder.
 func (m *OrganizationMutation) Where(ps ...predicate.Organization) {
 	m.predicates = append(m.predicates, ps...)
@@ -15203,12 +17184,15 @@ func (m *OrganizationMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *OrganizationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 3)
 	if m.memberships != nil {
 		edges = append(edges, organization.EdgeMemberships)
 	}
 	if m.projects != nil {
 		edges = append(edges, organization.EdgeProjects)
+	}
+	if m.quota_requests != nil {
+		edges = append(edges, organization.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -15229,18 +17213,27 @@ func (m *OrganizationMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case organization.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.quota_requests))
+		for id := range m.quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *OrganizationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 3)
 	if m.removedmemberships != nil {
 		edges = append(edges, organization.EdgeMemberships)
 	}
 	if m.removedprojects != nil {
 		edges = append(edges, organization.EdgeProjects)
+	}
+	if m.removedquota_requests != nil {
+		edges = append(edges, organization.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -15261,18 +17254,27 @@ func (m *OrganizationMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case organization.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.removedquota_requests))
+		for id := range m.removedquota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *OrganizationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 3)
 	if m.clearedmemberships {
 		edges = append(edges, organization.EdgeMemberships)
 	}
 	if m.clearedprojects {
 		edges = append(edges, organization.EdgeProjects)
+	}
+	if m.clearedquota_requests {
+		edges = append(edges, organization.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -15285,6 +17287,8 @@ func (m *OrganizationMutation) EdgeCleared(name string) bool {
 		return m.clearedmemberships
 	case organization.EdgeProjects:
 		return m.clearedprojects
+	case organization.EdgeQuotaRequests:
+		return m.clearedquota_requests
 	}
 	return false
 }
@@ -15307,6 +17311,9 @@ func (m *OrganizationMutation) ResetEdge(name string) error {
 	case organization.EdgeProjects:
 		m.ResetProjects()
 		return nil
+	case organization.EdgeQuotaRequests:
+		m.ResetQuotaRequests()
+		return nil
 	}
 	return fmt.Errorf("unknown Organization edge %s", name)
 }
@@ -15318,6 +17325,8 @@ type OrganizationMemberMutation struct {
 	typ                 string
 	id                  *uuid.UUID
 	created_at          *time.Time
+	updated_at          *time.Time
+	status              *organizationmember.Status
 	clearedFields       map[string]struct{}
 	organization        *uuid.UUID
 	clearedorganization bool
@@ -15468,6 +17477,42 @@ func (m *OrganizationMemberMutation) ResetCreatedAt() {
 	m.created_at = nil
 }
 
+// SetUpdatedAt sets the "updated_at" field.
+func (m *OrganizationMemberMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *OrganizationMemberMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the OrganizationMember entity.
+// If the OrganizationMember object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OrganizationMemberMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *OrganizationMemberMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
 // SetOrganizationID sets the "organization_id" field.
 func (m *OrganizationMemberMutation) SetOrganizationID(u uuid.UUID) {
 	m.organization = &u
@@ -15538,6 +17583,42 @@ func (m *OrganizationMemberMutation) OldUserID(ctx context.Context) (v uuid.UUID
 // ResetUserID resets all changes to the "user_id" field.
 func (m *OrganizationMemberMutation) ResetUserID() {
 	m.user = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *OrganizationMemberMutation) SetStatus(o organizationmember.Status) {
+	m.status = &o
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *OrganizationMemberMutation) Status() (r organizationmember.Status, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the OrganizationMember entity.
+// If the OrganizationMember object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OrganizationMemberMutation) OldStatus(ctx context.Context) (v organizationmember.Status, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *OrganizationMemberMutation) ResetStatus() {
+	m.status = nil
 }
 
 // ClearOrganization clears the "organization" edge to the Organization entity.
@@ -15628,15 +17709,21 @@ func (m *OrganizationMemberMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *OrganizationMemberMutation) Fields() []string {
-	fields := make([]string, 0, 3)
+	fields := make([]string, 0, 5)
 	if m.created_at != nil {
 		fields = append(fields, organizationmember.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, organizationmember.FieldUpdatedAt)
 	}
 	if m.organization != nil {
 		fields = append(fields, organizationmember.FieldOrganizationID)
 	}
 	if m.user != nil {
 		fields = append(fields, organizationmember.FieldUserID)
+	}
+	if m.status != nil {
+		fields = append(fields, organizationmember.FieldStatus)
 	}
 	return fields
 }
@@ -15648,10 +17735,14 @@ func (m *OrganizationMemberMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case organizationmember.FieldCreatedAt:
 		return m.CreatedAt()
+	case organizationmember.FieldUpdatedAt:
+		return m.UpdatedAt()
 	case organizationmember.FieldOrganizationID:
 		return m.OrganizationID()
 	case organizationmember.FieldUserID:
 		return m.UserID()
+	case organizationmember.FieldStatus:
+		return m.Status()
 	}
 	return nil, false
 }
@@ -15663,10 +17754,14 @@ func (m *OrganizationMemberMutation) OldField(ctx context.Context, name string) 
 	switch name {
 	case organizationmember.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
+	case organizationmember.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
 	case organizationmember.FieldOrganizationID:
 		return m.OldOrganizationID(ctx)
 	case organizationmember.FieldUserID:
 		return m.OldUserID(ctx)
+	case organizationmember.FieldStatus:
+		return m.OldStatus(ctx)
 	}
 	return nil, fmt.Errorf("unknown OrganizationMember field %s", name)
 }
@@ -15683,6 +17778,13 @@ func (m *OrganizationMemberMutation) SetField(name string, value ent.Value) erro
 		}
 		m.SetCreatedAt(v)
 		return nil
+	case organizationmember.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
 	case organizationmember.FieldOrganizationID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
@@ -15696,6 +17798,13 @@ func (m *OrganizationMemberMutation) SetField(name string, value ent.Value) erro
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUserID(v)
+		return nil
+	case organizationmember.FieldStatus:
+		v, ok := value.(organizationmember.Status)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
 		return nil
 	}
 	return fmt.Errorf("unknown OrganizationMember field %s", name)
@@ -15749,11 +17858,17 @@ func (m *OrganizationMemberMutation) ResetField(name string) error {
 	case organizationmember.FieldCreatedAt:
 		m.ResetCreatedAt()
 		return nil
+	case organizationmember.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
 	case organizationmember.FieldOrganizationID:
 		m.ResetOrganizationID()
 		return nil
 	case organizationmember.FieldUserID:
 		m.ResetUserID()
+		return nil
+	case organizationmember.FieldStatus:
+		m.ResetStatus()
 		return nil
 	}
 	return fmt.Errorf("unknown OrganizationMember field %s", name)
@@ -15882,6 +17997,9 @@ type ProjectMutation struct {
 	api_key_credit_buckets        map[uuid.UUID]struct{}
 	removedapi_key_credit_buckets map[uuid.UUID]struct{}
 	clearedapi_key_credit_buckets bool
+	quota_requests                map[uuid.UUID]struct{}
+	removedquota_requests         map[uuid.UUID]struct{}
+	clearedquota_requests         bool
 	done                          bool
 	oldValue                      func(context.Context) (*Project, error)
 	predicates                    []predicate.Project
@@ -16573,6 +18691,60 @@ func (m *ProjectMutation) ResetAPIKeyCreditBuckets() {
 	m.removedapi_key_credit_buckets = nil
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by ids.
+func (m *ProjectMutation) AddQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.quota_requests == nil {
+		m.quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// ClearQuotaRequests clears the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *ProjectMutation) ClearQuotaRequests() {
+	m.clearedquota_requests = true
+}
+
+// QuotaRequestsCleared reports if the "quota_requests" edge to the APIKeyQuotaRequest entity was cleared.
+func (m *ProjectMutation) QuotaRequestsCleared() bool {
+	return m.clearedquota_requests
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (m *ProjectMutation) RemoveQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.removedquota_requests == nil {
+		m.removedquota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.quota_requests, ids[i])
+		m.removedquota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedQuotaRequests returns the removed IDs of the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *ProjectMutation) RemovedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.removedquota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// QuotaRequestsIDs returns the "quota_requests" edge IDs in the mutation.
+func (m *ProjectMutation) QuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetQuotaRequests resets all changes to the "quota_requests" edge.
+func (m *ProjectMutation) ResetQuotaRequests() {
+	m.quota_requests = nil
+	m.clearedquota_requests = false
+	m.removedquota_requests = nil
+}
+
 // Where appends a list predicates to the ProjectMutation builder.
 func (m *ProjectMutation) Where(ps ...predicate.Project) {
 	m.predicates = append(m.predicates, ps...)
@@ -16832,7 +19004,7 @@ func (m *ProjectMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ProjectMutation) AddedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.organization != nil {
 		edges = append(edges, project.EdgeOrganization)
 	}
@@ -16850,6 +19022,9 @@ func (m *ProjectMutation) AddedEdges() []string {
 	}
 	if m.api_key_credit_buckets != nil {
 		edges = append(edges, project.EdgeAPIKeyCreditBuckets)
+	}
+	if m.quota_requests != nil {
+		edges = append(edges, project.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -16892,13 +19067,19 @@ func (m *ProjectMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case project.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.quota_requests))
+		for id := range m.quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ProjectMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.removedmemberships != nil {
 		edges = append(edges, project.EdgeMemberships)
 	}
@@ -16913,6 +19094,9 @@ func (m *ProjectMutation) RemovedEdges() []string {
 	}
 	if m.removedapi_key_credit_buckets != nil {
 		edges = append(edges, project.EdgeAPIKeyCreditBuckets)
+	}
+	if m.removedquota_requests != nil {
+		edges = append(edges, project.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -16951,13 +19135,19 @@ func (m *ProjectMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case project.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.removedquota_requests))
+		for id := range m.removedquota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ProjectMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.clearedorganization {
 		edges = append(edges, project.EdgeOrganization)
 	}
@@ -16975,6 +19165,9 @@ func (m *ProjectMutation) ClearedEdges() []string {
 	}
 	if m.clearedapi_key_credit_buckets {
 		edges = append(edges, project.EdgeAPIKeyCreditBuckets)
+	}
+	if m.clearedquota_requests {
+		edges = append(edges, project.EdgeQuotaRequests)
 	}
 	return edges
 }
@@ -16995,6 +19188,8 @@ func (m *ProjectMutation) EdgeCleared(name string) bool {
 		return m.clearedcredit_buckets
 	case project.EdgeAPIKeyCreditBuckets:
 		return m.clearedapi_key_credit_buckets
+	case project.EdgeQuotaRequests:
+		return m.clearedquota_requests
 	}
 	return false
 }
@@ -17032,6 +19227,9 @@ func (m *ProjectMutation) ResetEdge(name string) error {
 	case project.EdgeAPIKeyCreditBuckets:
 		m.ResetAPIKeyCreditBuckets()
 		return nil
+	case project.EdgeQuotaRequests:
+		m.ResetQuotaRequests()
+		return nil
 	}
 	return fmt.Errorf("unknown Project edge %s", name)
 }
@@ -17043,6 +19241,8 @@ type ProjectMemberMutation struct {
 	typ            string
 	id             *uuid.UUID
 	created_at     *time.Time
+	updated_at     *time.Time
+	status         *projectmember.Status
 	clearedFields  map[string]struct{}
 	project        *uuid.UUID
 	clearedproject bool
@@ -17193,6 +19393,42 @@ func (m *ProjectMemberMutation) ResetCreatedAt() {
 	m.created_at = nil
 }
 
+// SetUpdatedAt sets the "updated_at" field.
+func (m *ProjectMemberMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *ProjectMemberMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the ProjectMember entity.
+// If the ProjectMember object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProjectMemberMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *ProjectMemberMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
 // SetProjectID sets the "project_id" field.
 func (m *ProjectMemberMutation) SetProjectID(u uuid.UUID) {
 	m.project = &u
@@ -17263,6 +19499,42 @@ func (m *ProjectMemberMutation) OldUserID(ctx context.Context) (v uuid.UUID, err
 // ResetUserID resets all changes to the "user_id" field.
 func (m *ProjectMemberMutation) ResetUserID() {
 	m.user = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *ProjectMemberMutation) SetStatus(pr projectmember.Status) {
+	m.status = &pr
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *ProjectMemberMutation) Status() (r projectmember.Status, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the ProjectMember entity.
+// If the ProjectMember object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProjectMemberMutation) OldStatus(ctx context.Context) (v projectmember.Status, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *ProjectMemberMutation) ResetStatus() {
+	m.status = nil
 }
 
 // ClearProject clears the "project" edge to the Project entity.
@@ -17353,15 +19625,21 @@ func (m *ProjectMemberMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProjectMemberMutation) Fields() []string {
-	fields := make([]string, 0, 3)
+	fields := make([]string, 0, 5)
 	if m.created_at != nil {
 		fields = append(fields, projectmember.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, projectmember.FieldUpdatedAt)
 	}
 	if m.project != nil {
 		fields = append(fields, projectmember.FieldProjectID)
 	}
 	if m.user != nil {
 		fields = append(fields, projectmember.FieldUserID)
+	}
+	if m.status != nil {
+		fields = append(fields, projectmember.FieldStatus)
 	}
 	return fields
 }
@@ -17373,10 +19651,14 @@ func (m *ProjectMemberMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case projectmember.FieldCreatedAt:
 		return m.CreatedAt()
+	case projectmember.FieldUpdatedAt:
+		return m.UpdatedAt()
 	case projectmember.FieldProjectID:
 		return m.ProjectID()
 	case projectmember.FieldUserID:
 		return m.UserID()
+	case projectmember.FieldStatus:
+		return m.Status()
 	}
 	return nil, false
 }
@@ -17388,10 +19670,14 @@ func (m *ProjectMemberMutation) OldField(ctx context.Context, name string) (ent.
 	switch name {
 	case projectmember.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
+	case projectmember.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
 	case projectmember.FieldProjectID:
 		return m.OldProjectID(ctx)
 	case projectmember.FieldUserID:
 		return m.OldUserID(ctx)
+	case projectmember.FieldStatus:
+		return m.OldStatus(ctx)
 	}
 	return nil, fmt.Errorf("unknown ProjectMember field %s", name)
 }
@@ -17408,6 +19694,13 @@ func (m *ProjectMemberMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetCreatedAt(v)
 		return nil
+	case projectmember.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
 	case projectmember.FieldProjectID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
@@ -17421,6 +19714,13 @@ func (m *ProjectMemberMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUserID(v)
+		return nil
+	case projectmember.FieldStatus:
+		v, ok := value.(projectmember.Status)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
 		return nil
 	}
 	return fmt.Errorf("unknown ProjectMember field %s", name)
@@ -17474,11 +19774,17 @@ func (m *ProjectMemberMutation) ResetField(name string) error {
 	case projectmember.FieldCreatedAt:
 		m.ResetCreatedAt()
 		return nil
+	case projectmember.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
 	case projectmember.FieldProjectID:
 		m.ResetProjectID()
 		return nil
 	case projectmember.FieldUserID:
 		m.ResetUserID()
+		return nil
+	case projectmember.FieldStatus:
+		m.ResetStatus()
 		return nil
 	}
 	return fmt.Errorf("unknown ProjectMember field %s", name)
@@ -20740,38 +23046,47 @@ func (m *QuotaAdjustmentAuditMutation) ResetEdge(name string) error {
 // UserMutation represents an operation that mutates the User nodes in the graph.
 type UserMutation struct {
 	config
-	op                                   Op
-	typ                                  string
-	id                                   *uuid.UUID
-	created_at                           *time.Time
-	updated_at                           *time.Time
-	name                                 *string
-	email                                *string
-	password_hash                        *string
-	role                                 *user.Role
-	status                               *user.Status
-	clearedFields                        map[string]struct{}
-	organization_memberships             map[uuid.UUID]struct{}
-	removedorganization_memberships      map[uuid.UUID]struct{}
-	clearedorganization_memberships      bool
-	project_memberships                  map[uuid.UUID]struct{}
-	removedproject_memberships           map[uuid.UUID]struct{}
-	clearedproject_memberships           bool
-	mentor_project_applications          map[uuid.UUID]struct{}
-	removedmentor_project_applications   map[uuid.UUID]struct{}
-	clearedmentor_project_applications   bool
-	reviewed_project_applications        map[uuid.UUID]struct{}
-	removedreviewed_project_applications map[uuid.UUID]struct{}
-	clearedreviewed_project_applications bool
-	api_keys                             map[uuid.UUID]struct{}
-	removedapi_keys                      map[uuid.UUID]struct{}
-	clearedapi_keys                      bool
-	api_key_audits                       map[uuid.UUID]struct{}
-	removedapi_key_audits                map[uuid.UUID]struct{}
-	clearedapi_key_audits                bool
-	done                                 bool
-	oldValue                             func(context.Context) (*User, error)
-	predicates                           []predicate.User
+	op                                     Op
+	typ                                    string
+	id                                     *uuid.UUID
+	created_at                             *time.Time
+	updated_at                             *time.Time
+	name                                   *string
+	email                                  *string
+	password_hash                          *string
+	role                                   *user.Role
+	status                                 *user.Status
+	clearedFields                          map[string]struct{}
+	organization_memberships               map[uuid.UUID]struct{}
+	removedorganization_memberships        map[uuid.UUID]struct{}
+	clearedorganization_memberships        bool
+	project_memberships                    map[uuid.UUID]struct{}
+	removedproject_memberships             map[uuid.UUID]struct{}
+	clearedproject_memberships             bool
+	mentor_project_applications            map[uuid.UUID]struct{}
+	removedmentor_project_applications     map[uuid.UUID]struct{}
+	clearedmentor_project_applications     bool
+	reviewed_project_applications          map[uuid.UUID]struct{}
+	removedreviewed_project_applications   map[uuid.UUID]struct{}
+	clearedreviewed_project_applications   bool
+	api_keys                               map[uuid.UUID]struct{}
+	removedapi_keys                        map[uuid.UUID]struct{}
+	clearedapi_keys                        bool
+	api_key_audits                         map[uuid.UUID]struct{}
+	removedapi_key_audits                  map[uuid.UUID]struct{}
+	clearedapi_key_audits                  bool
+	quota_requests                         map[uuid.UUID]struct{}
+	removedquota_requests                  map[uuid.UUID]struct{}
+	clearedquota_requests                  bool
+	mentor_reviewed_quota_requests         map[uuid.UUID]struct{}
+	removedmentor_reviewed_quota_requests  map[uuid.UUID]struct{}
+	clearedmentor_reviewed_quota_requests  bool
+	teacher_reviewed_quota_requests        map[uuid.UUID]struct{}
+	removedteacher_reviewed_quota_requests map[uuid.UUID]struct{}
+	clearedteacher_reviewed_quota_requests bool
+	done                                   bool
+	oldValue                               func(context.Context) (*User, error)
+	predicates                             []predicate.User
 }
 
 var _ ent.Mutation = (*UserMutation)(nil)
@@ -21454,6 +23769,168 @@ func (m *UserMutation) ResetAPIKeyAudits() {
 	m.removedapi_key_audits = nil
 }
 
+// AddQuotaRequestIDs adds the "quota_requests" edge to the APIKeyQuotaRequest entity by ids.
+func (m *UserMutation) AddQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.quota_requests == nil {
+		m.quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// ClearQuotaRequests clears the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *UserMutation) ClearQuotaRequests() {
+	m.clearedquota_requests = true
+}
+
+// QuotaRequestsCleared reports if the "quota_requests" edge to the APIKeyQuotaRequest entity was cleared.
+func (m *UserMutation) QuotaRequestsCleared() bool {
+	return m.clearedquota_requests
+}
+
+// RemoveQuotaRequestIDs removes the "quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (m *UserMutation) RemoveQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.removedquota_requests == nil {
+		m.removedquota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.quota_requests, ids[i])
+		m.removedquota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedQuotaRequests returns the removed IDs of the "quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *UserMutation) RemovedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.removedquota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// QuotaRequestsIDs returns the "quota_requests" edge IDs in the mutation.
+func (m *UserMutation) QuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetQuotaRequests resets all changes to the "quota_requests" edge.
+func (m *UserMutation) ResetQuotaRequests() {
+	m.quota_requests = nil
+	m.clearedquota_requests = false
+	m.removedquota_requests = nil
+}
+
+// AddMentorReviewedQuotaRequestIDs adds the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by ids.
+func (m *UserMutation) AddMentorReviewedQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.mentor_reviewed_quota_requests == nil {
+		m.mentor_reviewed_quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.mentor_reviewed_quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// ClearMentorReviewedQuotaRequests clears the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *UserMutation) ClearMentorReviewedQuotaRequests() {
+	m.clearedmentor_reviewed_quota_requests = true
+}
+
+// MentorReviewedQuotaRequestsCleared reports if the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity was cleared.
+func (m *UserMutation) MentorReviewedQuotaRequestsCleared() bool {
+	return m.clearedmentor_reviewed_quota_requests
+}
+
+// RemoveMentorReviewedQuotaRequestIDs removes the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (m *UserMutation) RemoveMentorReviewedQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.removedmentor_reviewed_quota_requests == nil {
+		m.removedmentor_reviewed_quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.mentor_reviewed_quota_requests, ids[i])
+		m.removedmentor_reviewed_quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedMentorReviewedQuotaRequests returns the removed IDs of the "mentor_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *UserMutation) RemovedMentorReviewedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.removedmentor_reviewed_quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// MentorReviewedQuotaRequestsIDs returns the "mentor_reviewed_quota_requests" edge IDs in the mutation.
+func (m *UserMutation) MentorReviewedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.mentor_reviewed_quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetMentorReviewedQuotaRequests resets all changes to the "mentor_reviewed_quota_requests" edge.
+func (m *UserMutation) ResetMentorReviewedQuotaRequests() {
+	m.mentor_reviewed_quota_requests = nil
+	m.clearedmentor_reviewed_quota_requests = false
+	m.removedmentor_reviewed_quota_requests = nil
+}
+
+// AddTeacherReviewedQuotaRequestIDs adds the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by ids.
+func (m *UserMutation) AddTeacherReviewedQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.teacher_reviewed_quota_requests == nil {
+		m.teacher_reviewed_quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.teacher_reviewed_quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// ClearTeacherReviewedQuotaRequests clears the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *UserMutation) ClearTeacherReviewedQuotaRequests() {
+	m.clearedteacher_reviewed_quota_requests = true
+}
+
+// TeacherReviewedQuotaRequestsCleared reports if the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity was cleared.
+func (m *UserMutation) TeacherReviewedQuotaRequestsCleared() bool {
+	return m.clearedteacher_reviewed_quota_requests
+}
+
+// RemoveTeacherReviewedQuotaRequestIDs removes the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity by IDs.
+func (m *UserMutation) RemoveTeacherReviewedQuotaRequestIDs(ids ...uuid.UUID) {
+	if m.removedteacher_reviewed_quota_requests == nil {
+		m.removedteacher_reviewed_quota_requests = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.teacher_reviewed_quota_requests, ids[i])
+		m.removedteacher_reviewed_quota_requests[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedTeacherReviewedQuotaRequests returns the removed IDs of the "teacher_reviewed_quota_requests" edge to the APIKeyQuotaRequest entity.
+func (m *UserMutation) RemovedTeacherReviewedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.removedteacher_reviewed_quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// TeacherReviewedQuotaRequestsIDs returns the "teacher_reviewed_quota_requests" edge IDs in the mutation.
+func (m *UserMutation) TeacherReviewedQuotaRequestsIDs() (ids []uuid.UUID) {
+	for id := range m.teacher_reviewed_quota_requests {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetTeacherReviewedQuotaRequests resets all changes to the "teacher_reviewed_quota_requests" edge.
+func (m *UserMutation) ResetTeacherReviewedQuotaRequests() {
+	m.teacher_reviewed_quota_requests = nil
+	m.clearedteacher_reviewed_quota_requests = false
+	m.removedteacher_reviewed_quota_requests = nil
+}
+
 // Where appends a list predicates to the UserMutation builder.
 func (m *UserMutation) Where(ps ...predicate.User) {
 	m.predicates = append(m.predicates, ps...)
@@ -21689,7 +24166,7 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 9)
 	if m.organization_memberships != nil {
 		edges = append(edges, user.EdgeOrganizationMemberships)
 	}
@@ -21707,6 +24184,15 @@ func (m *UserMutation) AddedEdges() []string {
 	}
 	if m.api_key_audits != nil {
 		edges = append(edges, user.EdgeAPIKeyAudits)
+	}
+	if m.quota_requests != nil {
+		edges = append(edges, user.EdgeQuotaRequests)
+	}
+	if m.mentor_reviewed_quota_requests != nil {
+		edges = append(edges, user.EdgeMentorReviewedQuotaRequests)
+	}
+	if m.teacher_reviewed_quota_requests != nil {
+		edges = append(edges, user.EdgeTeacherReviewedQuotaRequests)
 	}
 	return edges
 }
@@ -21751,13 +24237,31 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.quota_requests))
+		for id := range m.quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeMentorReviewedQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.mentor_reviewed_quota_requests))
+		for id := range m.mentor_reviewed_quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeTeacherReviewedQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.teacher_reviewed_quota_requests))
+		for id := range m.teacher_reviewed_quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 9)
 	if m.removedorganization_memberships != nil {
 		edges = append(edges, user.EdgeOrganizationMemberships)
 	}
@@ -21775,6 +24279,15 @@ func (m *UserMutation) RemovedEdges() []string {
 	}
 	if m.removedapi_key_audits != nil {
 		edges = append(edges, user.EdgeAPIKeyAudits)
+	}
+	if m.removedquota_requests != nil {
+		edges = append(edges, user.EdgeQuotaRequests)
+	}
+	if m.removedmentor_reviewed_quota_requests != nil {
+		edges = append(edges, user.EdgeMentorReviewedQuotaRequests)
+	}
+	if m.removedteacher_reviewed_quota_requests != nil {
+		edges = append(edges, user.EdgeTeacherReviewedQuotaRequests)
 	}
 	return edges
 }
@@ -21819,13 +24332,31 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.removedquota_requests))
+		for id := range m.removedquota_requests {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeMentorReviewedQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.removedmentor_reviewed_quota_requests))
+		for id := range m.removedmentor_reviewed_quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeTeacherReviewedQuotaRequests:
+		ids := make([]ent.Value, 0, len(m.removedteacher_reviewed_quota_requests))
+		for id := range m.removedteacher_reviewed_quota_requests {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 9)
 	if m.clearedorganization_memberships {
 		edges = append(edges, user.EdgeOrganizationMemberships)
 	}
@@ -21843,6 +24374,15 @@ func (m *UserMutation) ClearedEdges() []string {
 	}
 	if m.clearedapi_key_audits {
 		edges = append(edges, user.EdgeAPIKeyAudits)
+	}
+	if m.clearedquota_requests {
+		edges = append(edges, user.EdgeQuotaRequests)
+	}
+	if m.clearedmentor_reviewed_quota_requests {
+		edges = append(edges, user.EdgeMentorReviewedQuotaRequests)
+	}
+	if m.clearedteacher_reviewed_quota_requests {
+		edges = append(edges, user.EdgeTeacherReviewedQuotaRequests)
 	}
 	return edges
 }
@@ -21863,6 +24403,12 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 		return m.clearedapi_keys
 	case user.EdgeAPIKeyAudits:
 		return m.clearedapi_key_audits
+	case user.EdgeQuotaRequests:
+		return m.clearedquota_requests
+	case user.EdgeMentorReviewedQuotaRequests:
+		return m.clearedmentor_reviewed_quota_requests
+	case user.EdgeTeacherReviewedQuotaRequests:
+		return m.clearedteacher_reviewed_quota_requests
 	}
 	return false
 }
@@ -21896,6 +24442,15 @@ func (m *UserMutation) ResetEdge(name string) error {
 		return nil
 	case user.EdgeAPIKeyAudits:
 		m.ResetAPIKeyAudits()
+		return nil
+	case user.EdgeQuotaRequests:
+		m.ResetQuotaRequests()
+		return nil
+	case user.EdgeMentorReviewedQuotaRequests:
+		m.ResetMentorReviewedQuotaRequests()
+		return nil
+	case user.EdgeTeacherReviewedQuotaRequests:
+		m.ResetTeacherReviewedQuotaRequests()
 		return nil
 	}
 	return fmt.Errorf("unknown User edge %s", name)

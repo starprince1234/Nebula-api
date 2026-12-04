@@ -59,6 +59,43 @@ type MentorCandidateView struct {
 	IsMember bool   `json:"is_member"`
 }
 
+type MemberView struct {
+	UserID    string    `json:"user_id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type APIKeyQuotaRequestView struct {
+	ID                      string     `json:"id"`
+	APIKeyID                string     `json:"api_key_id"`
+	APIKeyName              string     `json:"api_key_name"`
+	APIKeyPrefix            *string    `json:"api_key_prefix"`
+	CurrentMonthlyCredits   *string    `json:"current_monthly_credits"`
+	RequestedMonthlyCredits string     `json:"requested_monthly_credits"`
+	MentorMonthlyCredits    *string    `json:"mentor_monthly_credits"`
+	FinalMonthlyCredits     *string    `json:"final_monthly_credits"`
+	Reason                  string     `json:"reason"`
+	Status                  string     `json:"status"`
+	Applicant               UserView   `json:"applicant"`
+	OrganizationID          string     `json:"organization_id"`
+	OrganizationName        string     `json:"organization_name"`
+	ProjectID               string     `json:"project_id"`
+	ProjectName             string     `json:"project_name"`
+	ProjectMonthlyQuota     string     `json:"project_monthly_quota"`
+	MentorReviewer          *UserView  `json:"mentor_reviewer,omitempty"`
+	MentorComment           *string    `json:"mentor_comment"`
+	MentorReviewedAt        *time.Time `json:"mentor_reviewed_at"`
+	TeacherReviewer         *UserView  `json:"teacher_reviewer,omitempty"`
+	TeacherComment          *string    `json:"teacher_comment"`
+	TeacherReviewedAt       *time.Time `json:"teacher_reviewed_at"`
+	CreatedAt               time.Time  `json:"created_at"`
+	UpdatedAt               time.Time  `json:"updated_at"`
+}
+
 type AuditView struct {
 	Action    string    `json:"action"`
 	ActorRole string    `json:"actor_role"`

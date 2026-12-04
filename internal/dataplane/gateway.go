@@ -29,7 +29,12 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymodel"
 	entmodel "github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/model"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/modelbinding"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organization"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/organizationmember"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/project"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/projectmember"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/provider"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/user"
 	"github.com/starprince1234/Nebula-api/internal/usage"
 )
 
@@ -184,12 +189,37 @@ func (g *Gateway) authenticate(r *http.Request) (*ent.APIKey, error) {
 	if raw == "" {
 		return nil, errors.New("missing API key")
 	}
+	return g.lookupActiveAPIKey(r.Context(), raw)
+}
+
+func (g *Gateway) lookupActiveAPIKey(ctx context.Context, raw string) (*ent.APIKey, error) {
 	hash := g.security.HashAPIKey(raw)
 	key, err := g.db.APIKey.Query().Where(
 		apikey.KeyHashEQ(hash),
 		apikey.StatusEQ(apikey.StatusActive),
-	).Only(r.Context())
-	if err != nil {
+		apikey.HasOwnerWith(user.StatusEQ(user.StatusActive)),
+		apikey.HasProjectWith(
+			project.StatusEQ(project.StatusActive),
+			project.HasOrganizationWith(organization.StatusEQ(organization.StatusActive)),
+		),
+	).WithProject().Only(ctx)
+	if err != nil || key.Edges.Project == nil {
+		return nil, errors.New("invalid API key")
+	}
+	orgMember, err := g.db.OrganizationMember.Query().Where(
+		organizationmember.OrganizationIDEQ(key.Edges.Project.OrganizationID),
+		organizationmember.UserIDEQ(key.OwnerUserID),
+		organizationmember.StatusEQ(organizationmember.StatusActive),
+	).Exist(ctx)
+	if err != nil || !orgMember {
+		return nil, errors.New("invalid API key")
+	}
+	projMember, err := g.db.ProjectMember.Query().Where(
+		projectmember.ProjectIDEQ(key.ProjectID),
+		projectmember.UserIDEQ(key.OwnerUserID),
+		projectmember.StatusEQ(projectmember.StatusActive),
+	).Exist(ctx)
+	if err != nil || !projMember {
 		return nil, errors.New("invalid API key")
 	}
 	return key, nil
@@ -786,11 +816,7 @@ func (g *Gateway) authenticateRealtime(r *http.Request) (*ent.APIKey, error) {
 	if raw == "" {
 		return nil, errors.New("missing API key")
 	}
-	hash := g.security.HashAPIKey(raw)
-	return g.db.APIKey.Query().Where(
-		apikey.KeyHashEQ(hash),
-		apikey.StatusEQ(apikey.StatusActive),
-	).Only(r.Context())
+	return g.lookupActiveAPIKey(r.Context(), raw)
 }
 
 func proxyWebSockets(left, right *websocket.Conn) {

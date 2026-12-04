@@ -20,6 +20,8 @@ type Tx struct {
 	APIKeyModel *APIKeyModelClient
 	// APIKeyMonthCreditBucket is the client for interacting with the APIKeyMonthCreditBucket builders.
 	APIKeyMonthCreditBucket *APIKeyMonthCreditBucketClient
+	// APIKeyQuotaRequest is the client for interacting with the APIKeyQuotaRequest builders.
+	APIKeyQuotaRequest *APIKeyQuotaRequestClient
 	// GatewayCall is the client for interacting with the GatewayCall builders.
 	GatewayCall *GatewayCallClient
 	// GatewayCallAttempt is the client for interacting with the GatewayCallAttempt builders.
@@ -193,6 +195,7 @@ func (tx *Tx) init() {
 	tx.APIKeyAudit = NewAPIKeyAuditClient(tx.config)
 	tx.APIKeyModel = NewAPIKeyModelClient(tx.config)
 	tx.APIKeyMonthCreditBucket = NewAPIKeyMonthCreditBucketClient(tx.config)
+	tx.APIKeyQuotaRequest = NewAPIKeyQuotaRequestClient(tx.config)
 	tx.GatewayCall = NewGatewayCallClient(tx.config)
 	tx.GatewayCallAttempt = NewGatewayCallAttemptClient(tx.config)
 	tx.MaintenanceState = NewMaintenanceStateClient(tx.config)

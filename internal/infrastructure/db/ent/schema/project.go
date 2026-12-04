@@ -50,6 +50,7 @@ func (Project) Edges() []ent.Edge {
 		edge.To("api_keys", APIKey.Type),
 		edge.To("credit_buckets", ProjectMonthCreditBucket.Type),
 		edge.To("api_key_credit_buckets", APIKeyMonthCreditBucket.Type),
+		edge.To("quota_requests", APIKeyQuotaRequest.Type),
 	}
 }
 

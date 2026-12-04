@@ -146,6 +146,15 @@ function translateServerMessage(message: string): string | undefined {
     [/provider name already exists/, '供应商名称已存在，请更换名称'],
     [/organization name already exists/, '组织名称已存在，请更换名称'],
     [/project name already exists in this organization/, '该组织下已存在同名项目，请更换名称'],
+    [/cannot disable your own account/, '不能停用当前登录的老师账号'],
+    [/pending invite users cannot be manually activated/, '待激活账号需由受邀人通过邀请链接完成激活，不能手动启用'],
+    [/requested monthly credits must exceed current quota/, '申请月额度必须高于当前月额度'],
+    [/an open quota request already exists for this api key/, '该 API Key 已有待处理的增额申请，请等待审核完成后再试'],
+    [/only active api keys can request a quota increase/, '仅已激活的 API Key 可以申请月度增额'],
+    [/active organization and project membership required/, '需同时为当前组织和项目的有效成员，请联系老师处理'],
+    [/cannot review your own quota request|cannot approve your own quota request/, '不能审核自己的增额申请'],
+    [/quota request is no longer pending/, '该增额申请状态已变更，请刷新列表后重试'],
+    [/quota request was reviewed concurrently/, '该增额申请已被其他操作处理，请刷新页面查看最新状态'],
   ]
   return translations.find(([pattern]) => pattern.test(value))?.[1]
 }

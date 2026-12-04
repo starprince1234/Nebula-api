@@ -156,6 +156,7 @@ func (s *Service) MentorCandidates(
 		member, err := s.db.OrganizationMember.Query().Where(
 			organizationmember.OrganizationIDEQ(organizationID),
 			organizationmember.UserIDEQ(row.ID),
+			organizationmember.StatusEQ(organizationmember.StatusActive),
 		).Exist(ctx)
 		if err != nil {
 			return nil, nil, domain.WrapError(domain.CodeDependencyUnavailable, "query mentor membership", err)
@@ -247,20 +248,38 @@ func (s *Service) AssignMentorToOrganization(ctx context.Context, organizationID
 	if !mentorExists {
 		return domain.NewError(domain.CodeNotFound, "mentor not found")
 	}
-	exists, err := s.db.OrganizationMember.Query().Where(
+	existing, err := s.db.OrganizationMember.Query().Where(
 		organizationmember.OrganizationIDEQ(organizationID),
 		organizationmember.UserIDEQ(mentorID),
-	).Exist(ctx)
-	if err != nil {
-		return domain.WrapError(domain.CodeDependencyUnavailable, "query organization membership", err)
-	}
-	if exists {
+	).Only(ctx)
+	if err == nil {
+		if existing.Status == organizationmember.StatusActive {
+			return nil
+		}
+		if _, err := s.db.OrganizationMember.UpdateOneID(existing.ID).
+			SetStatus(organizationmember.StatusActive).
+			Save(ctx); err != nil {
+			return domain.WrapError(domain.CodeDependencyUnavailable, "reactivate organization membership", err)
+		}
 		return nil
+	}
+	if !ent.IsNotFound(err) {
+		return domain.WrapError(domain.CodeDependencyUnavailable, "query organization membership", err)
 	}
 	if _, err := s.db.OrganizationMember.Create().
 		SetOrganizationID(organizationID).
 		SetUserID(mentorID).
-		Save(ctx); err != nil && !ent.IsConstraintError(err) {
+		SetStatus(organizationmember.StatusActive).
+		Save(ctx); err != nil {
+		if ent.IsConstraintError(err) {
+			if _, updateErr := s.db.OrganizationMember.Update().Where(
+				organizationmember.OrganizationIDEQ(organizationID),
+				organizationmember.UserIDEQ(mentorID),
+			).SetStatus(organizationmember.StatusActive).Save(ctx); updateErr != nil {
+				return domain.WrapError(domain.CodeDependencyUnavailable, "reactivate organization membership", updateErr)
+			}
+			return nil
+		}
 		return domain.WrapError(domain.CodeDependencyUnavailable, "assign mentor to organization", err)
 	}
 	return nil
@@ -437,6 +456,7 @@ func (s *Service) ReviewMentorApplication(
 		organizationMember, err := tx.OrganizationMember.Query().Where(
 			organizationmember.OrganizationIDEQ(application.Edges.Project.OrganizationID),
 			organizationmember.UserIDEQ(application.MentorID),
+			organizationmember.StatusEQ(organizationmember.StatusActive),
 		).Exist(ctx)
 		if err != nil {
 			return domain.WrapError(domain.CodeDependencyUnavailable, "query mentor organization membership", err)
@@ -447,6 +467,7 @@ func (s *Service) ReviewMentorApplication(
 		projectMember, err := tx.ProjectMember.Query().Where(
 			projectmember.ProjectIDEQ(application.ProjectID),
 			projectmember.UserIDEQ(application.MentorID),
+			projectmember.StatusEQ(projectmember.StatusActive),
 		).Exist(ctx)
 		if err != nil {
 			return domain.WrapError(domain.CodeDependencyUnavailable, "query mentor project membership", err)
@@ -1181,40 +1202,76 @@ func (s *Service) ReviewKeyAsTeacher(ctx context.Context, teacherID, keyID uuid.
 }
 
 func ensureOrganizationMember(ctx context.Context, tx *ent.Tx, organizationID, userID uuid.UUID) error {
-	exists, err := tx.OrganizationMember.Query().Where(
+	existing, err := tx.OrganizationMember.Query().Where(
 		organizationmember.OrganizationIDEQ(organizationID),
 		organizationmember.UserIDEQ(userID),
-	).Exist(ctx)
-	if err != nil {
-		return domain.WrapError(domain.CodeDependencyUnavailable, "query organization membership", err)
-	}
-	if exists {
+	).Only(ctx)
+	if err == nil {
+		if existing.Status == organizationmember.StatusActive {
+			return nil
+		}
+		if _, err := tx.OrganizationMember.UpdateOneID(existing.ID).
+			SetStatus(organizationmember.StatusActive).
+			Save(ctx); err != nil {
+			return domain.WrapError(domain.CodeDependencyUnavailable, "reactivate organization membership", err)
+		}
 		return nil
+	}
+	if !ent.IsNotFound(err) {
+		return domain.WrapError(domain.CodeDependencyUnavailable, "query organization membership", err)
 	}
 	if _, err := tx.OrganizationMember.Create().
 		SetOrganizationID(organizationID).
 		SetUserID(userID).
+		SetStatus(organizationmember.StatusActive).
 		Save(ctx); err != nil {
+		if ent.IsConstraintError(err) {
+			if _, updateErr := tx.OrganizationMember.Update().Where(
+				organizationmember.OrganizationIDEQ(organizationID),
+				organizationmember.UserIDEQ(userID),
+			).SetStatus(organizationmember.StatusActive).Save(ctx); updateErr != nil {
+				return domain.WrapError(domain.CodeDependencyUnavailable, "reactivate organization membership", updateErr)
+			}
+			return nil
+		}
 		return domain.WrapError(domain.CodeDependencyUnavailable, "create organization membership", err)
 	}
 	return nil
 }
 
 func ensureProjectMember(ctx context.Context, tx *ent.Tx, projectID, userID uuid.UUID) error {
-	exists, err := tx.ProjectMember.Query().Where(
+	existing, err := tx.ProjectMember.Query().Where(
 		projectmember.ProjectIDEQ(projectID),
 		projectmember.UserIDEQ(userID),
-	).Exist(ctx)
-	if err != nil {
-		return domain.WrapError(domain.CodeDependencyUnavailable, "query project membership", err)
-	}
-	if exists {
+	).Only(ctx)
+	if err == nil {
+		if existing.Status == projectmember.StatusActive {
+			return nil
+		}
+		if _, err := tx.ProjectMember.UpdateOneID(existing.ID).
+			SetStatus(projectmember.StatusActive).
+			Save(ctx); err != nil {
+			return domain.WrapError(domain.CodeDependencyUnavailable, "reactivate project membership", err)
+		}
 		return nil
+	}
+	if !ent.IsNotFound(err) {
+		return domain.WrapError(domain.CodeDependencyUnavailable, "query project membership", err)
 	}
 	if _, err := tx.ProjectMember.Create().
 		SetProjectID(projectID).
 		SetUserID(userID).
+		SetStatus(projectmember.StatusActive).
 		Save(ctx); err != nil {
+		if ent.IsConstraintError(err) {
+			if _, updateErr := tx.ProjectMember.Update().Where(
+				projectmember.ProjectIDEQ(projectID),
+				projectmember.UserIDEQ(userID),
+			).SetStatus(projectmember.StatusActive).Save(ctx); updateErr != nil {
+				return domain.WrapError(domain.CodeDependencyUnavailable, "reactivate project membership", updateErr)
+			}
+			return nil
+		}
 		return domain.WrapError(domain.CodeDependencyUnavailable, "create project membership", err)
 	}
 	return nil

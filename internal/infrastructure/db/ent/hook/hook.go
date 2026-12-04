@@ -57,6 +57,18 @@ func (f APIKeyMonthCreditBucketFunc) Mutate(ctx context.Context, m ent.Mutation)
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.APIKeyMonthCreditBucketMutation", m)
 }
 
+// The APIKeyQuotaRequestFunc type is an adapter to allow the use of ordinary
+// function as APIKeyQuotaRequest mutator.
+type APIKeyQuotaRequestFunc func(context.Context, *ent.APIKeyQuotaRequestMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f APIKeyQuotaRequestFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.APIKeyQuotaRequestMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.APIKeyQuotaRequestMutation", m)
+}
+
 // The GatewayCallFunc type is an adapter to allow the use of ordinary
 // function as GatewayCall mutator.
 type GatewayCallFunc func(context.Context, *ent.GatewayCallMutation) (ent.Value, error)

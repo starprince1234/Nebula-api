@@ -42,6 +42,12 @@ const (
 	EdgeAPIKeys = "api_keys"
 	// EdgeAPIKeyAudits holds the string denoting the api_key_audits edge name in mutations.
 	EdgeAPIKeyAudits = "api_key_audits"
+	// EdgeQuotaRequests holds the string denoting the quota_requests edge name in mutations.
+	EdgeQuotaRequests = "quota_requests"
+	// EdgeMentorReviewedQuotaRequests holds the string denoting the mentor_reviewed_quota_requests edge name in mutations.
+	EdgeMentorReviewedQuotaRequests = "mentor_reviewed_quota_requests"
+	// EdgeTeacherReviewedQuotaRequests holds the string denoting the teacher_reviewed_quota_requests edge name in mutations.
+	EdgeTeacherReviewedQuotaRequests = "teacher_reviewed_quota_requests"
 	// Table holds the table name of the user in the database.
 	Table = "users"
 	// OrganizationMembershipsTable is the table that holds the organization_memberships relation/edge.
@@ -86,6 +92,27 @@ const (
 	APIKeyAuditsInverseTable = "api_key_audits"
 	// APIKeyAuditsColumn is the table column denoting the api_key_audits relation/edge.
 	APIKeyAuditsColumn = "actor_user_id"
+	// QuotaRequestsTable is the table that holds the quota_requests relation/edge.
+	QuotaRequestsTable = "api_key_quota_requests"
+	// QuotaRequestsInverseTable is the table name for the APIKeyQuotaRequest entity.
+	// It exists in this package in order to avoid circular dependency with the "apikeyquotarequest" package.
+	QuotaRequestsInverseTable = "api_key_quota_requests"
+	// QuotaRequestsColumn is the table column denoting the quota_requests relation/edge.
+	QuotaRequestsColumn = "owner_user_id"
+	// MentorReviewedQuotaRequestsTable is the table that holds the mentor_reviewed_quota_requests relation/edge.
+	MentorReviewedQuotaRequestsTable = "api_key_quota_requests"
+	// MentorReviewedQuotaRequestsInverseTable is the table name for the APIKeyQuotaRequest entity.
+	// It exists in this package in order to avoid circular dependency with the "apikeyquotarequest" package.
+	MentorReviewedQuotaRequestsInverseTable = "api_key_quota_requests"
+	// MentorReviewedQuotaRequestsColumn is the table column denoting the mentor_reviewed_quota_requests relation/edge.
+	MentorReviewedQuotaRequestsColumn = "mentor_reviewer_id"
+	// TeacherReviewedQuotaRequestsTable is the table that holds the teacher_reviewed_quota_requests relation/edge.
+	TeacherReviewedQuotaRequestsTable = "api_key_quota_requests"
+	// TeacherReviewedQuotaRequestsInverseTable is the table name for the APIKeyQuotaRequest entity.
+	// It exists in this package in order to avoid circular dependency with the "apikeyquotarequest" package.
+	TeacherReviewedQuotaRequestsInverseTable = "api_key_quota_requests"
+	// TeacherReviewedQuotaRequestsColumn is the table column denoting the teacher_reviewed_quota_requests relation/edge.
+	TeacherReviewedQuotaRequestsColumn = "teacher_reviewer_id"
 )
 
 // Columns holds all SQL columns for user fields.
@@ -304,6 +331,48 @@ func ByAPIKeyAudits(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newAPIKeyAuditsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByQuotaRequestsCount orders the results by quota_requests count.
+func ByQuotaRequestsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newQuotaRequestsStep(), opts...)
+	}
+}
+
+// ByQuotaRequests orders the results by quota_requests terms.
+func ByQuotaRequests(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newQuotaRequestsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByMentorReviewedQuotaRequestsCount orders the results by mentor_reviewed_quota_requests count.
+func ByMentorReviewedQuotaRequestsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newMentorReviewedQuotaRequestsStep(), opts...)
+	}
+}
+
+// ByMentorReviewedQuotaRequests orders the results by mentor_reviewed_quota_requests terms.
+func ByMentorReviewedQuotaRequests(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newMentorReviewedQuotaRequestsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByTeacherReviewedQuotaRequestsCount orders the results by teacher_reviewed_quota_requests count.
+func ByTeacherReviewedQuotaRequestsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newTeacherReviewedQuotaRequestsStep(), opts...)
+	}
+}
+
+// ByTeacherReviewedQuotaRequests orders the results by teacher_reviewed_quota_requests terms.
+func ByTeacherReviewedQuotaRequests(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newTeacherReviewedQuotaRequestsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newOrganizationMembershipsStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -344,5 +413,26 @@ func newAPIKeyAuditsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(APIKeyAuditsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, APIKeyAuditsTable, APIKeyAuditsColumn),
+	)
+}
+func newQuotaRequestsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(QuotaRequestsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, QuotaRequestsTable, QuotaRequestsColumn),
+	)
+}
+func newMentorReviewedQuotaRequestsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(MentorReviewedQuotaRequestsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, MentorReviewedQuotaRequestsTable, MentorReviewedQuotaRequestsColumn),
+	)
+}
+func newTeacherReviewedQuotaRequestsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(TeacherReviewedQuotaRequestsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, TeacherReviewedQuotaRequestsTable, TeacherReviewedQuotaRequestsColumn),
 	)
 }

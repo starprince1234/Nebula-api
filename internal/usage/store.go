@@ -159,7 +159,9 @@ FROM api_keys k
 JOIN projects p ON p.id=k.project_id JOIN organizations o ON o.id=p.organization_id
 JOIN users u ON u.id=k.owner_user_id JOIN api_key_models km ON km.api_key_id=k.id
 JOIN models m ON m.id=km.model_id
-WHERE k.id=$1 AND k.status='active' AND m.id=$2 AND m.status='active'
+WHERE k.id=$1 AND k.status='active' AND u.status='active' AND o.status='active' AND p.status='active' AND m.id=$2 AND m.status='active'
+  AND EXISTS(SELECT 1 FROM organization_members om WHERE om.organization_id=p.organization_id AND om.user_id=k.owner_user_id AND om.status='active')
+  AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=k.project_id AND pm.user_id=k.owner_user_id AND pm.status='active')
 FOR UPDATE OF p,k,m`, keyID, modelID).Scan(&r.ProjectID, &r.OrganizationID, &r.UserID, &r.APIKeyName, &r.ProjectName, &r.OrganizationName, &r.UserName, &r.ModelName, &multiplier)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Reservation{}, domain.NewError(domain.CodeNotFound, "active API key or model is unavailable")
@@ -303,10 +305,10 @@ func (s *Store) ApproveKey(ctx context.Context, teacherID, keyID uuid.UUID, quot
 	if _, err = tx.ExecContext(ctx, `INSERT INTO api_key_month_credit_buckets(id,api_key_id,project_id,month,quota_milli,allocation_active,charged_milli,pending_milli,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,true,0,0,$5,$5) ON CONFLICT(api_key_id,month) DO UPDATE SET quota_milli=EXCLUDED.quota_milli,allocation_active=true,updated_at=EXCLUDED.updated_at`, keyID, projectID, month, quota, now); err != nil {
 		return uuid.Nil, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO organization_members(id,organization_id,user_id,created_at) VALUES(gen_random_uuid(),$1,$2,$3) ON CONFLICT(organization_id,user_id) DO NOTHING`, organizationID, ownerID, now); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO organization_members(id,organization_id,user_id,status,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,'active',$3,$3) ON CONFLICT(organization_id,user_id) DO UPDATE SET status='active',updated_at=$3`, organizationID, ownerID, now); err != nil {
 		return uuid.Nil, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO project_members(id,project_id,user_id,created_at) VALUES(gen_random_uuid(),$1,$2,$3) ON CONFLICT(project_id,user_id) DO NOTHING`, projectID, ownerID, now); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_members(id,project_id,user_id,status,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,'active',$3,$3) ON CONFLICT(project_id,user_id) DO UPDATE SET status='active',updated_at=$3`, projectID, ownerID, now); err != nil {
 		return uuid.Nil, err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO api_key_audits(id,api_key_id,actor_user_id,action,comment,created_at) VALUES(gen_random_uuid(),$1,$2,'teacher_approved',NULLIF($3,''),$4)`, keyID, teacherID, comment, now); err != nil {
@@ -340,7 +342,7 @@ func (s *Store) UpdateKeyQuota(ctx context.Context, mentorID, keyID uuid.UUID, q
 		return err
 	}
 	var responsible bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2)`, projectID, mentorID).Scan(&responsible); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 AND status='active')`, projectID, mentorID).Scan(&responsible); err != nil {
 		return err
 	}
 	if !responsible {
@@ -380,6 +382,130 @@ func (s *Store) UpdateKeyQuota(ctx context.Context, mentorID, keyID uuid.UUID, q
 		return err
 	}
 	return tx.Commit()
+}
+
+// ApproveKeyQuotaRequest atomically approves a pending_teacher quota increase request and updates key/project buckets.
+func (s *Store) ApproveKeyQuotaRequest(ctx context.Context, teacherID, requestID uuid.UUID, newQuota int64, comment string) (uuid.UUID, uuid.UUID, error) {
+	if newQuota < 0 || newQuota > domain.MaxCreditMilli {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeValidation, "monthly credits are out of range")
+	}
+	var projectID, apiKeyID uuid.UUID
+	if err := s.db.QueryRowContext(ctx, `SELECT project_id,api_key_id FROM api_key_quota_requests WHERE id=$1`, requestID).Scan(&projectID, &apiKeyID); errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeNotFound, "quota request not found")
+	} else if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var projectQuota int64
+	var projectStatus string
+	if err = tx.QueryRowContext(ctx, `SELECT monthly_credit_quota_milli,status FROM projects WHERE id=$1 FOR UPDATE`, projectID).Scan(&projectQuota, &projectStatus); errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeNotFound, "project not found")
+	} else if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if projectStatus != "active" {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeNotFound, "project not found")
+	}
+
+	var keyOwnerID uuid.UUID
+	var oldQuotaNullable sql.NullInt64
+	var keyStatus string
+	if err = tx.QueryRowContext(ctx, `SELECT owner_user_id,monthly_credit_quota_milli,status FROM api_keys WHERE id=$1 AND project_id=$2 FOR UPDATE`, apiKeyID, projectID).Scan(&keyOwnerID, &oldQuotaNullable, &keyStatus); errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeNotFound, "API key not found")
+	} else if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if keyStatus != "active" || !oldQuotaNullable.Valid {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeInvalidTransition, "API key is not active")
+	}
+	oldQuota := oldQuotaNullable.Int64
+
+	var ownerID, organizationID uuid.UUID
+	var reqReason string
+	if err = tx.QueryRowContext(ctx, `SELECT owner_user_id,organization_id,reason FROM api_key_quota_requests WHERE id=$1 AND api_key_id=$2 AND status='pending_teacher' FOR UPDATE`, requestID, apiKeyID).Scan(&ownerID, &organizationID, &reqReason); errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeInvalidTransition, "quota request is no longer pending teacher review")
+	} else if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if ownerID == teacherID {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeForbidden, "cannot approve your own quota request")
+	}
+
+	var userStatus, orgStatus string
+	if err = tx.QueryRowContext(ctx, `SELECT status FROM users WHERE id=$1`, ownerID).Scan(&userStatus); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if userStatus != "active" {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeAccountDisabled, "account is not active")
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT status FROM organizations WHERE id=$1`, organizationID).Scan(&orgStatus); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if orgStatus != "active" {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeNotFound, "organization not found")
+	}
+	var activeOrgMember, activeProjMember bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM organization_members WHERE organization_id=$1 AND user_id=$2 AND status='active')`, organizationID, ownerID).Scan(&activeOrgMember); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 AND status='active')`, projectID, ownerID).Scan(&activeProjMember); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if !activeOrgMember || !activeProjMember {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeForbidden, "active organization and project membership required")
+	}
+
+	month, now := Month(time.Now()), time.Now().UTC()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO project_month_credit_buckets(id,project_id,month,quota_milli,allocated_milli,charged_milli,pending_milli,created_at,updated_at) SELECT gen_random_uuid(),p.id,$1,p.monthly_credit_quota_milli,COALESCE(sum(k.monthly_credit_quota_milli) FILTER(WHERE k.status IN ('approved','active')),0),0,0,$2,$2 FROM projects p LEFT JOIN api_keys k ON k.project_id=p.id WHERE p.id=$3 GROUP BY p.id ON CONFLICT(project_id,month) DO NOTHING`, month, now, projectID); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	var bucketQuota, allocated int64
+	if err = tx.QueryRowContext(ctx, `SELECT quota_milli,allocated_milli FROM project_month_credit_buckets WHERE project_id=$1 AND month=$2 FOR UPDATE`, projectID, month).Scan(&bucketQuota, &allocated); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO api_key_month_credit_buckets(id,api_key_id,project_id,month,quota_milli,allocation_active,charged_milli,pending_milli,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,true,0,0,$5,$5) ON CONFLICT(api_key_id,month) DO NOTHING`, apiKeyID, projectID, month, oldQuota, now); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	var charged, pending int64
+	if err = tx.QueryRowContext(ctx, `SELECT charged_milli,pending_milli FROM api_key_month_credit_buckets WHERE api_key_id=$1 AND month=$2 FOR UPDATE`, apiKeyID, month).Scan(&charged, &pending); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if newQuota < charged+pending {
+		return uuid.Nil, uuid.Nil, domain.NewError(domain.CodeValidation, "key quota cannot be lower than charged plus pending credits")
+	}
+	if allocated-oldQuota+newQuota > bucketQuota {
+		appErr := domain.NewError(domain.CodeProjectQuotaAllocation, "project quota allocation exceeded")
+		appErr.Details = map[string]any{"project_quota": domain.FormatCredits(bucketQuota), "allocated": domain.FormatCredits(allocated), "requested": domain.FormatCredits(newQuota)}
+		return uuid.Nil, uuid.Nil, appErr
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE api_keys SET monthly_credit_quota_milli=$1,updated_at=$2 WHERE id=$3 AND status='active'`, newQuota, now, apiKeyID); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE api_key_month_credit_buckets SET quota_milli=$1,updated_at=$2 WHERE api_key_id=$3 AND month=$4`, newQuota, now, apiKeyID, month); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE project_month_credit_buckets SET allocated_milli=allocated_milli-$1+$2,updated_at=$3 WHERE project_id=$4 AND month=$5`, oldQuota, newQuota, now, projectID, month); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	auditReason := strings.TrimSpace(comment)
+	if auditReason == "" {
+		auditReason = reqReason
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO quota_adjustment_audits(id,owner_type,owner_id,actor_user_id,old_quota_milli,new_quota_milli,reason,created_at) VALUES(gen_random_uuid(),'api_key',$1,$2,$3,$4,$5,$6)`, apiKeyID, teacherID, oldQuota, newQuota, sanitize(auditReason), now); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE api_key_quota_requests SET status='approved',teacher_reviewer_id=$1,teacher_approved_monthly_credits_milli=$2,teacher_reviewed_at=$3,teacher_comment=NULLIF($4,''),updated_at=$3 WHERE id=$5 AND status='pending_teacher'`, teacherID, newQuota, now, strings.TrimSpace(comment), requestID); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	return ownerID, apiKeyID, nil
 }
 
 func (s *Store) UpdateProjectQuota(ctx context.Context, actorID, projectID uuid.UUID, quota int64, reason string) error {
@@ -444,7 +570,7 @@ func (s *Store) RevokeKey(ctx context.Context, mentorID, keyID uuid.UUID, commen
 		return uuid.Nil, err
 	}
 	var responsible bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2)`, projectID, mentorID).Scan(&responsible); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 AND status='active')`, projectID, mentorID).Scan(&responsible); err != nil {
 		return uuid.Nil, err
 	}
 	if !responsible {
@@ -1082,7 +1208,7 @@ func (s *Store) MentorCallLogs(ctx context.Context, mentorID uuid.UUID, f LogFil
 		f.Limit = 50
 	}
 	args := []any{mentorID}
-	where := []string{`EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=c.project_id AND pm.user_id=$1)`}
+	where := []string{`EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=c.project_id AND pm.user_id=$1 AND pm.status='active')`}
 	add := func(condition string, value any) {
 		args = append(args, value)
 		where = append(where, fmt.Sprintf(condition, len(args)))
@@ -1149,7 +1275,7 @@ func (s *Store) MentorCallLog(ctx context.Context, mentorID, callID uuid.UUID) (
 	var ids [4]uuid.UUID
 	var multiplier, credits int64
 	var item CallLog
-	err := s.db.QueryRowContext(ctx, `SELECT c.id,c.request_id,c.project_id,c.project_name,c.user_id,c.user_name,c.api_key_id,c.api_key_name,m.model_id,c.model_name,COALESCE(c.provider_name,''),c.protocol,c.request_path,c.multiplier_milli,c.credit_milli,c.billing_state,c.outcome,COALESCE(c.error_category,''),COALESCE(c.error_message,''),c.created_at FROM gateway_calls c JOIN models m ON m.id=c.model_id WHERE c.id=$1 AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=c.project_id AND pm.user_id=$2)`, callID, mentorID).Scan(&ids[0], &item.RequestID, &ids[1], &item.ProjectName, &ids[2], &item.UserName, &ids[3], &item.APIKeyName, &item.ModelID, &item.ModelName, &item.ProviderName, &item.Protocol, &item.Path, &multiplier, &credits, &item.BillingState, &item.Outcome, &item.ErrorCategory, &item.ErrorMessage, &item.CreatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT c.id,c.request_id,c.project_id,c.project_name,c.user_id,c.user_name,c.api_key_id,c.api_key_name,m.model_id,c.model_name,COALESCE(c.provider_name,''),c.protocol,c.request_path,c.multiplier_milli,c.credit_milli,c.billing_state,c.outcome,COALESCE(c.error_category,''),COALESCE(c.error_message,''),c.created_at FROM gateway_calls c JOIN models m ON m.id=c.model_id WHERE c.id=$1 AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=c.project_id AND pm.user_id=$2 AND pm.status='active')`, callID, mentorID).Scan(&ids[0], &item.RequestID, &ids[1], &item.ProjectName, &ids[2], &item.UserName, &ids[3], &item.APIKeyName, &item.ModelID, &item.ModelName, &item.ProviderName, &item.Protocol, &item.Path, &multiplier, &credits, &item.BillingState, &item.Outcome, &item.ErrorCategory, &item.ErrorMessage, &item.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CallLog{}, domain.NewError(domain.CodeNotFound, "call log not found")
 	}
@@ -1203,7 +1329,7 @@ func (s *Store) MentorInputs(ctx context.Context, mentorID uuid.UUID, f InputFil
 		f.Limit = 50
 	}
 	args := []any{mentorID}
-	where := []string{`i.visible=true`, `i.created_at>=now()-interval '90 days'`, `EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=i.project_id AND pm.user_id=$1)`}
+	where := []string{`i.visible=true`, `i.created_at>=now()-interval '90 days'`, `EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=i.project_id AND pm.user_id=$1 AND pm.status='active')`}
 	add := func(condition string, value any) {
 		args = append(args, value)
 		where = append(where, fmt.Sprintf(condition, len(args)))
@@ -1296,7 +1422,7 @@ func (s *Store) MentorInput(ctx context.Context, mentorID, callID uuid.UUID) (In
 	var project, user, input uuid.UUID
 	var credit int64
 	var content string
-	err = tx.QueryRowContext(ctx, `SELECT c.project_id,c.project_name,c.user_id,c.user_name,c.api_key_name,c.model_name,COALESCE(c.provider_name,''),c.credit_milli,c.outcome,i.content,i.content_bytes,c.created_at,i.id FROM monitored_inputs i JOIN gateway_calls c ON c.id=i.call_id WHERE c.id=$1 AND i.visible=true AND i.created_at>=now()-interval '90 days' AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=i.project_id AND pm.user_id=$2)`, callID, mentorID).Scan(&project, &item.ProjectName, &user, &item.UserName, &item.APIKeyName, &item.ModelName, &item.ProviderName, &credit, &item.Outcome, &content, &item.ContentBytes, &item.CreatedAt, &input)
+	err = tx.QueryRowContext(ctx, `SELECT c.project_id,c.project_name,c.user_id,c.user_name,c.api_key_name,c.model_name,COALESCE(c.provider_name,''),c.credit_milli,c.outcome,i.content,i.content_bytes,c.created_at,i.id FROM monitored_inputs i JOIN gateway_calls c ON c.id=i.call_id WHERE c.id=$1 AND i.visible=true AND i.created_at>=now()-interval '90 days' AND EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=i.project_id AND pm.user_id=$2 AND pm.status='active')`, callID, mentorID).Scan(&project, &item.ProjectName, &user, &item.UserName, &item.APIKeyName, &item.ModelName, &item.ProviderName, &credit, &item.Outcome, &content, &item.ContentBytes, &item.CreatedAt, &input)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InputMonitorItem{}, domain.NewError(domain.CodeNotFound, "monitored input not found")
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymodel"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymonthcreditbucket"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycall"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycallattempt"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/maintenancestate"
@@ -54,6 +55,8 @@ type Client struct {
 	APIKeyModel *APIKeyModelClient
 	// APIKeyMonthCreditBucket is the client for interacting with the APIKeyMonthCreditBucket builders.
 	APIKeyMonthCreditBucket *APIKeyMonthCreditBucketClient
+	// APIKeyQuotaRequest is the client for interacting with the APIKeyQuotaRequest builders.
+	APIKeyQuotaRequest *APIKeyQuotaRequestClient
 	// GatewayCall is the client for interacting with the GatewayCall builders.
 	GatewayCall *GatewayCallClient
 	// GatewayCallAttempt is the client for interacting with the GatewayCallAttempt builders.
@@ -107,6 +110,7 @@ func (c *Client) init() {
 	c.APIKeyAudit = NewAPIKeyAuditClient(c.config)
 	c.APIKeyModel = NewAPIKeyModelClient(c.config)
 	c.APIKeyMonthCreditBucket = NewAPIKeyMonthCreditBucketClient(c.config)
+	c.APIKeyQuotaRequest = NewAPIKeyQuotaRequestClient(c.config)
 	c.GatewayCall = NewGatewayCallClient(c.config)
 	c.GatewayCallAttempt = NewGatewayCallAttemptClient(c.config)
 	c.MaintenanceState = NewMaintenanceStateClient(c.config)
@@ -222,6 +226,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		APIKeyAudit:              NewAPIKeyAuditClient(cfg),
 		APIKeyModel:              NewAPIKeyModelClient(cfg),
 		APIKeyMonthCreditBucket:  NewAPIKeyMonthCreditBucketClient(cfg),
+		APIKeyQuotaRequest:       NewAPIKeyQuotaRequestClient(cfg),
 		GatewayCall:              NewGatewayCallClient(cfg),
 		GatewayCallAttempt:       NewGatewayCallAttemptClient(cfg),
 		MaintenanceState:         NewMaintenanceStateClient(cfg),
@@ -264,6 +269,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		APIKeyAudit:              NewAPIKeyAuditClient(cfg),
 		APIKeyModel:              NewAPIKeyModelClient(cfg),
 		APIKeyMonthCreditBucket:  NewAPIKeyMonthCreditBucketClient(cfg),
+		APIKeyQuotaRequest:       NewAPIKeyQuotaRequestClient(cfg),
 		GatewayCall:              NewGatewayCallClient(cfg),
 		GatewayCallAttempt:       NewGatewayCallAttemptClient(cfg),
 		MaintenanceState:         NewMaintenanceStateClient(cfg),
@@ -313,11 +319,11 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIKey, c.APIKeyAudit, c.APIKeyModel, c.APIKeyMonthCreditBucket,
-		c.GatewayCall, c.GatewayCallAttempt, c.MaintenanceState, c.MatrixModelCatalog,
-		c.MentorProjectApplication, c.Model, c.ModelBinding, c.ModelMultiplierAudit,
-		c.MonitoredInput, c.MonthlyUsageCube, c.Organization, c.OrganizationMember,
-		c.Project, c.ProjectMember, c.ProjectMonthCreditBucket, c.PromptAccessAudit,
-		c.Provider, c.QuotaAdjustmentAudit, c.User,
+		c.APIKeyQuotaRequest, c.GatewayCall, c.GatewayCallAttempt, c.MaintenanceState,
+		c.MatrixModelCatalog, c.MentorProjectApplication, c.Model, c.ModelBinding,
+		c.ModelMultiplierAudit, c.MonitoredInput, c.MonthlyUsageCube, c.Organization,
+		c.OrganizationMember, c.Project, c.ProjectMember, c.ProjectMonthCreditBucket,
+		c.PromptAccessAudit, c.Provider, c.QuotaAdjustmentAudit, c.User,
 	} {
 		n.Use(hooks...)
 	}
@@ -328,11 +334,11 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIKey, c.APIKeyAudit, c.APIKeyModel, c.APIKeyMonthCreditBucket,
-		c.GatewayCall, c.GatewayCallAttempt, c.MaintenanceState, c.MatrixModelCatalog,
-		c.MentorProjectApplication, c.Model, c.ModelBinding, c.ModelMultiplierAudit,
-		c.MonitoredInput, c.MonthlyUsageCube, c.Organization, c.OrganizationMember,
-		c.Project, c.ProjectMember, c.ProjectMonthCreditBucket, c.PromptAccessAudit,
-		c.Provider, c.QuotaAdjustmentAudit, c.User,
+		c.APIKeyQuotaRequest, c.GatewayCall, c.GatewayCallAttempt, c.MaintenanceState,
+		c.MatrixModelCatalog, c.MentorProjectApplication, c.Model, c.ModelBinding,
+		c.ModelMultiplierAudit, c.MonitoredInput, c.MonthlyUsageCube, c.Organization,
+		c.OrganizationMember, c.Project, c.ProjectMember, c.ProjectMonthCreditBucket,
+		c.PromptAccessAudit, c.Provider, c.QuotaAdjustmentAudit, c.User,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -349,6 +355,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.APIKeyModel.mutate(ctx, m)
 	case *APIKeyMonthCreditBucketMutation:
 		return c.APIKeyMonthCreditBucket.mutate(ctx, m)
+	case *APIKeyQuotaRequestMutation:
+		return c.APIKeyQuotaRequest.mutate(ctx, m)
 	case *GatewayCallMutation:
 		return c.GatewayCall.mutate(ctx, m)
 	case *GatewayCallAttemptMutation:
@@ -573,6 +581,22 @@ func (c *APIKeyClient) QueryCreditBuckets(_m *APIKey) *APIKeyMonthCreditBucketQu
 			sqlgraph.From(apikey.Table, apikey.FieldID, id),
 			sqlgraph.To(apikeymonthcreditbucket.Table, apikeymonthcreditbucket.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, apikey.CreditBucketsTable, apikey.CreditBucketsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryQuotaRequests queries the quota_requests edge of a APIKey.
+func (c *APIKeyClient) QueryQuotaRequests(_m *APIKey) *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikey.Table, apikey.FieldID, id),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, apikey.QuotaRequestsTable, apikey.QuotaRequestsColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -1097,6 +1121,235 @@ func (c *APIKeyMonthCreditBucketClient) mutate(ctx context.Context, m *APIKeyMon
 		return (&APIKeyMonthCreditBucketDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown APIKeyMonthCreditBucket mutation op: %q", m.Op())
+	}
+}
+
+// APIKeyQuotaRequestClient is a client for the APIKeyQuotaRequest schema.
+type APIKeyQuotaRequestClient struct {
+	config
+}
+
+// NewAPIKeyQuotaRequestClient returns a client for the APIKeyQuotaRequest from the given config.
+func NewAPIKeyQuotaRequestClient(c config) *APIKeyQuotaRequestClient {
+	return &APIKeyQuotaRequestClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `apikeyquotarequest.Hooks(f(g(h())))`.
+func (c *APIKeyQuotaRequestClient) Use(hooks ...Hook) {
+	c.hooks.APIKeyQuotaRequest = append(c.hooks.APIKeyQuotaRequest, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `apikeyquotarequest.Intercept(f(g(h())))`.
+func (c *APIKeyQuotaRequestClient) Intercept(interceptors ...Interceptor) {
+	c.inters.APIKeyQuotaRequest = append(c.inters.APIKeyQuotaRequest, interceptors...)
+}
+
+// Create returns a builder for creating a APIKeyQuotaRequest entity.
+func (c *APIKeyQuotaRequestClient) Create() *APIKeyQuotaRequestCreate {
+	mutation := newAPIKeyQuotaRequestMutation(c.config, OpCreate)
+	return &APIKeyQuotaRequestCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of APIKeyQuotaRequest entities.
+func (c *APIKeyQuotaRequestClient) CreateBulk(builders ...*APIKeyQuotaRequestCreate) *APIKeyQuotaRequestCreateBulk {
+	return &APIKeyQuotaRequestCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *APIKeyQuotaRequestClient) MapCreateBulk(slice any, setFunc func(*APIKeyQuotaRequestCreate, int)) *APIKeyQuotaRequestCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &APIKeyQuotaRequestCreateBulk{err: fmt.Errorf("calling to APIKeyQuotaRequestClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*APIKeyQuotaRequestCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &APIKeyQuotaRequestCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) Update() *APIKeyQuotaRequestUpdate {
+	mutation := newAPIKeyQuotaRequestMutation(c.config, OpUpdate)
+	return &APIKeyQuotaRequestUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *APIKeyQuotaRequestClient) UpdateOne(_m *APIKeyQuotaRequest) *APIKeyQuotaRequestUpdateOne {
+	mutation := newAPIKeyQuotaRequestMutation(c.config, OpUpdateOne, withAPIKeyQuotaRequest(_m))
+	return &APIKeyQuotaRequestUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *APIKeyQuotaRequestClient) UpdateOneID(id uuid.UUID) *APIKeyQuotaRequestUpdateOne {
+	mutation := newAPIKeyQuotaRequestMutation(c.config, OpUpdateOne, withAPIKeyQuotaRequestID(id))
+	return &APIKeyQuotaRequestUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) Delete() *APIKeyQuotaRequestDelete {
+	mutation := newAPIKeyQuotaRequestMutation(c.config, OpDelete)
+	return &APIKeyQuotaRequestDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *APIKeyQuotaRequestClient) DeleteOne(_m *APIKeyQuotaRequest) *APIKeyQuotaRequestDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *APIKeyQuotaRequestClient) DeleteOneID(id uuid.UUID) *APIKeyQuotaRequestDeleteOne {
+	builder := c.Delete().Where(apikeyquotarequest.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &APIKeyQuotaRequestDeleteOne{builder}
+}
+
+// Query returns a query builder for APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) Query() *APIKeyQuotaRequestQuery {
+	return &APIKeyQuotaRequestQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAPIKeyQuotaRequest},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a APIKeyQuotaRequest entity by its id.
+func (c *APIKeyQuotaRequestClient) Get(ctx context.Context, id uuid.UUID) (*APIKeyQuotaRequest, error) {
+	return c.Query().Where(apikeyquotarequest.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *APIKeyQuotaRequestClient) GetX(ctx context.Context, id uuid.UUID) *APIKeyQuotaRequest {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryAPIKey queries the api_key edge of a APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) QueryAPIKey(_m *APIKeyQuotaRequest) *APIKeyQuery {
+	query := (&APIKeyClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikeyquotarequest.Table, apikeyquotarequest.FieldID, id),
+			sqlgraph.To(apikey.Table, apikey.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, apikeyquotarequest.APIKeyTable, apikeyquotarequest.APIKeyColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryOwner queries the owner edge of a APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) QueryOwner(_m *APIKeyQuotaRequest) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikeyquotarequest.Table, apikeyquotarequest.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, apikeyquotarequest.OwnerTable, apikeyquotarequest.OwnerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryOrganization queries the organization edge of a APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) QueryOrganization(_m *APIKeyQuotaRequest) *OrganizationQuery {
+	query := (&OrganizationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikeyquotarequest.Table, apikeyquotarequest.FieldID, id),
+			sqlgraph.To(organization.Table, organization.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, apikeyquotarequest.OrganizationTable, apikeyquotarequest.OrganizationColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProject queries the project edge of a APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) QueryProject(_m *APIKeyQuotaRequest) *ProjectQuery {
+	query := (&ProjectClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikeyquotarequest.Table, apikeyquotarequest.FieldID, id),
+			sqlgraph.To(project.Table, project.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, apikeyquotarequest.ProjectTable, apikeyquotarequest.ProjectColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryMentorReviewer queries the mentor_reviewer edge of a APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) QueryMentorReviewer(_m *APIKeyQuotaRequest) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikeyquotarequest.Table, apikeyquotarequest.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, apikeyquotarequest.MentorReviewerTable, apikeyquotarequest.MentorReviewerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryTeacherReviewer queries the teacher_reviewer edge of a APIKeyQuotaRequest.
+func (c *APIKeyQuotaRequestClient) QueryTeacherReviewer(_m *APIKeyQuotaRequest) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(apikeyquotarequest.Table, apikeyquotarequest.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, apikeyquotarequest.TeacherReviewerTable, apikeyquotarequest.TeacherReviewerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *APIKeyQuotaRequestClient) Hooks() []Hook {
+	return c.hooks.APIKeyQuotaRequest
+}
+
+// Interceptors returns the client interceptors.
+func (c *APIKeyQuotaRequestClient) Interceptors() []Interceptor {
+	return c.inters.APIKeyQuotaRequest
+}
+
+func (c *APIKeyQuotaRequestClient) mutate(ctx context.Context, m *APIKeyQuotaRequestMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&APIKeyQuotaRequestCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&APIKeyQuotaRequestUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&APIKeyQuotaRequestUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&APIKeyQuotaRequestDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown APIKeyQuotaRequest mutation op: %q", m.Op())
 	}
 }
 
@@ -2746,6 +2999,22 @@ func (c *OrganizationClient) QueryProjects(_m *Organization) *ProjectQuery {
 	return query
 }
 
+// QueryQuotaRequests queries the quota_requests edge of a Organization.
+func (c *OrganizationClient) QueryQuotaRequests(_m *Organization) *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(organization.Table, organization.FieldID, id),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, organization.QuotaRequestsTable, organization.QuotaRequestsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *OrganizationClient) Hooks() []Hook {
 	return c.hooks.Organization
@@ -3133,6 +3402,22 @@ func (c *ProjectClient) QueryAPIKeyCreditBuckets(_m *Project) *APIKeyMonthCredit
 			sqlgraph.From(project.Table, project.FieldID, id),
 			sqlgraph.To(apikeymonthcreditbucket.Table, apikeymonthcreditbucket.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, project.APIKeyCreditBucketsTable, project.APIKeyCreditBucketsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryQuotaRequests queries the quota_requests edge of a Project.
+func (c *ProjectClient) QueryQuotaRequests(_m *Project) *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(project.Table, project.FieldID, id),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, project.QuotaRequestsTable, project.QuotaRequestsColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -4098,6 +4383,54 @@ func (c *UserClient) QueryAPIKeyAudits(_m *User) *APIKeyAuditQuery {
 	return query
 }
 
+// QueryQuotaRequests queries the quota_requests edge of a User.
+func (c *UserClient) QueryQuotaRequests(_m *User) *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.QuotaRequestsTable, user.QuotaRequestsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryMentorReviewedQuotaRequests queries the mentor_reviewed_quota_requests edge of a User.
+func (c *UserClient) QueryMentorReviewedQuotaRequests(_m *User) *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.MentorReviewedQuotaRequestsTable, user.MentorReviewedQuotaRequestsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryTeacherReviewedQuotaRequests queries the teacher_reviewed_quota_requests edge of a User.
+func (c *UserClient) QueryTeacherReviewedQuotaRequests(_m *User) *APIKeyQuotaRequestQuery {
+	query := (&APIKeyQuotaRequestClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(apikeyquotarequest.Table, apikeyquotarequest.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.TeacherReviewedQuotaRequestsTable, user.TeacherReviewedQuotaRequestsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *UserClient) Hooks() []Hook {
 	return c.hooks.User
@@ -4126,16 +4459,16 @@ func (c *UserClient) mutate(ctx context.Context, m *UserMutation) (Value, error)
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		APIKey, APIKeyAudit, APIKeyModel, APIKeyMonthCreditBucket, GatewayCall,
-		GatewayCallAttempt, MaintenanceState, MatrixModelCatalog,
+		APIKey, APIKeyAudit, APIKeyModel, APIKeyMonthCreditBucket, APIKeyQuotaRequest,
+		GatewayCall, GatewayCallAttempt, MaintenanceState, MatrixModelCatalog,
 		MentorProjectApplication, Model, ModelBinding, ModelMultiplierAudit,
 		MonitoredInput, MonthlyUsageCube, Organization, OrganizationMember, Project,
 		ProjectMember, ProjectMonthCreditBucket, PromptAccessAudit, Provider,
 		QuotaAdjustmentAudit, User []ent.Hook
 	}
 	inters struct {
-		APIKey, APIKeyAudit, APIKeyModel, APIKeyMonthCreditBucket, GatewayCall,
-		GatewayCallAttempt, MaintenanceState, MatrixModelCatalog,
+		APIKey, APIKeyAudit, APIKeyModel, APIKeyMonthCreditBucket, APIKeyQuotaRequest,
+		GatewayCall, GatewayCallAttempt, MaintenanceState, MatrixModelCatalog,
 		MentorProjectApplication, Model, ModelBinding, ModelMultiplierAudit,
 		MonitoredInput, MonthlyUsageCube, Organization, OrganizationMember, Project,
 		ProjectMember, ProjectMonthCreditBucket, PromptAccessAudit, Provider,

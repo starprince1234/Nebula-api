@@ -68,6 +68,9 @@ npm run build
 - `frontend/public/cc-switch-codex-import.html` 的 Codex 深链导入示例：必填字段校验、UTF-8 Base64 payload、`resource=provider&app=codex` 参数、遮罩预览、复制深链和 `ccswitch://` 唤醒按钮。
 - 生产 Dockerfile 的 BuildKit 契约：部署显式启用 BuildKit，`go mod download` 使用持久化 module cache，三个 Go 二进制的串行编译同时使用 module cache 和 build cache。
 - 导师候选游标编解码、学生新模型元数据校验与并发复用规则、nullable 模型字段三态解析、老师驳回进度映射、模型 ID 去重和 1–100 数量校验。
+- 老师用户管理（`GET/PATCH /api/v1/teacher/users`）：筛选参数校验、禁止自停用、禁止手动激活 `pending_invite`，以及停用账号后立即吊销 Redis refresh session 并阻断控制面与网关请求。
+- 组织/项目成员状态管理与网关加固（`GET/PATCH .../members/{user_id}`）：成员置为 `inactive` 后网关鉴权、`Reserve`、导师初审与学生增额申请均立即拒绝；重新分配导师或终审通过时幂等恢复 `active`。
+- 已激活 Key 增额双级审批（`quota-requests`）：学生提交校验（`active` Key、有效组织/项目成员、`requested > current`、`requested <= project_quota`、每 Key 单一未决申请）、导师初审与老师终审原子更新 `api_keys`、Key/项目当月 bucket 与 `quota_adjustment_audits`。
 
 ### 2.2 本地依赖检查
 
@@ -150,6 +153,8 @@ Vercel 项目必须将 Root Directory 设置为 `frontend`。前端部署完成�
 6. 老师验证导师候选搜索分页、组织/项目启停、凭据独立替换、模型 nullable 数值和 Binding 编辑。
 7. 缩窄至 375px 宽度并仅使用键盘完成认证、申请、审核和弹层关闭；开启 reduced motion 后确认无位移、缩放、旋转或 shimmer 动画，但加载文字、禁用态和错误信息仍然可见。
 8. 对每个角色依次打开所有侧栏页面：GET 期间应显示顶部加载进度和数据骨架；使用局部 `LoadingRegion` 的复杂列表在初次加载时不得先闪现误导性的空状态，刷新时继续保留已有内容；登录、注册、退出及使用局部 pending 的写操作按钮应显示处理中并禁止重复提交。
+9. 老师在“用户管理”停用测试用户并确认刷新及新请求立即失效，验证不能停用当前登录老师账号；在“组织管理”和“项目管理”打开“成员管理”弹窗切换成员 `active/inactive`，验证 `inactive` 成员的 Key 调用网关失败、重新激活后恢复。
+10. 学生在“我的密钥”对 `active` Key 发起“申请增额”，导师在“审核密钥 -> 增额初审”审批，老师在“审批中心 -> 增额终审”终审通过后确认学生 Key 月度额度与项目已分配额度同步更新。
 
 ## 3. 常见问题矩阵
 
@@ -254,6 +259,9 @@ Vercel 项目必须将 Root Directory 设置为 `frontend`。前端部署完成�
 | 前端错误提示出现 `body: 包含不支持字段` 或英文原始错误 | 客户端直接展示 Gin/JSON 解析器原文，未按错误码和字段原因翻译 | 使用统一 API error 文案映射；校验错误显示具体字段和可执行处理方式 | 检查响应 `error.code`、`error.details` 和 `request_id`；不要把完整请求头或 token 粘贴到工单 |
 | 前端 SSE 无状态更新 | 使用 EventSource 无法带 Bearer，或 fetch stream 中断 | 使用内置 fetch streaming，重连后重新拉取列表 | 检查 `/api/v1/events` Authorization 与响应 Content-Type；不要把 token 放 query |
 | 领取弹窗关闭后找不到完整 Key | 明文按契约只在首次响应与当前内存弹窗出现 | 使用首次领取时复制的值；遗失后只能重新申请 | 数据库和浏览器存储都不应存在明文，禁止增加“再次显示”功能 |
+| 老师无法激活 `pending_invite` 账号或停用当前自身账号 | 服务端禁止手动激活未完成邀请的老师（`409 INVALID_STATE_TRANSITION`），并禁止老师停用自身当前账号（`400 VALIDATION_ERROR`） | 受邀老师必须通过邀请链接激活；停用其他老师需由另一位 `active` 老师操作 | `go test ./internal/controlplane ./internal/api/http`；核对 `users.status` 与请求人 `user_id` |
+| 成员未退组但模型网关突然返回 `401 invalid_api_key` 或控制面报无权 | 用户账号被置为 `disabled`，或该用户在所属组织/项目中的成员状态被置为 `inactive` | 老师在“用户管理”恢复账号为 `active`，或在“组织管理 / 项目管理 -> 成员管理”恢复对应成员为 `active` | 检查 `users.status`、`organization_members.status` 与 `project_members.status`；运行 `go test ./internal/dataplane ./internal/usage` |
+| 学生提交 Key 增额申请失败或老师终审增额返回 `409` | Key 非 `active`、已有进行中增额申请、成员资格非 `active`，或终审时项目未分配额度不足 / 新额度低于当月 `charged + pending` | 等待或处理既有 `pending_mentor/pending_teacher` 申请、确认组织/项目成员为 `active`，或调整审批额度/项目总额度后重审 | 运行 `go test ./internal/controlplane ./internal/usage -run Quota` 与 `cd frontend; npm run test`；检查 `api_key_quota_requests` 与当月 bucket 余额 |
 | 8081 端口被占用 | 本机其他进程占用前端入口 | 停止冲突进程或按正式变更流程修改端口和文档 | `Get-NetTCPConnection -LocalPort 8081 -State Listen` |
 | `down` 后数据仍存在 | 命名卷按设计持久化 | 重新启动即可恢复；不要把持久化误判为清理失败 | `docker volume ls --filter name=nebula-api_`；`down -v` 会永久删除数据 |
 

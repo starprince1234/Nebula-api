@@ -10,6 +10,7 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyaudit"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymodel"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeymonthcreditbucket"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikeyquotarequest"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycall"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/gatewaycallattempt"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/maintenancestate"
@@ -208,6 +209,125 @@ func init() {
 	apikeymonthcreditbucketDescID := apikeymonthcreditbucketMixinFields0[0].Descriptor()
 	// apikeymonthcreditbucket.DefaultID holds the default value on creation for the id field.
 	apikeymonthcreditbucket.DefaultID = apikeymonthcreditbucketDescID.Default.(func() uuid.UUID)
+	apikeyquotarequestMixin := schema.APIKeyQuotaRequest{}.Mixin()
+	apikeyquotarequestMixinFields0 := apikeyquotarequestMixin[0].Fields()
+	_ = apikeyquotarequestMixinFields0
+	apikeyquotarequestMixinFields1 := apikeyquotarequestMixin[1].Fields()
+	_ = apikeyquotarequestMixinFields1
+	apikeyquotarequestFields := schema.APIKeyQuotaRequest{}.Fields()
+	_ = apikeyquotarequestFields
+	// apikeyquotarequestDescCreatedAt is the schema descriptor for created_at field.
+	apikeyquotarequestDescCreatedAt := apikeyquotarequestMixinFields1[0].Descriptor()
+	// apikeyquotarequest.DefaultCreatedAt holds the default value on creation for the created_at field.
+	apikeyquotarequest.DefaultCreatedAt = apikeyquotarequestDescCreatedAt.Default.(func() time.Time)
+	// apikeyquotarequestDescUpdatedAt is the schema descriptor for updated_at field.
+	apikeyquotarequestDescUpdatedAt := apikeyquotarequestMixinFields1[1].Descriptor()
+	// apikeyquotarequest.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	apikeyquotarequest.DefaultUpdatedAt = apikeyquotarequestDescUpdatedAt.Default.(func() time.Time)
+	// apikeyquotarequest.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	apikeyquotarequest.UpdateDefaultUpdatedAt = apikeyquotarequestDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// apikeyquotarequestDescCurrentMonthlyCreditsMilli is the schema descriptor for current_monthly_credits_milli field.
+	apikeyquotarequestDescCurrentMonthlyCreditsMilli := apikeyquotarequestFields[6].Descriptor()
+	// apikeyquotarequest.CurrentMonthlyCreditsMilliValidator is a validator for the "current_monthly_credits_milli" field. It is called by the builders before save.
+	apikeyquotarequest.CurrentMonthlyCreditsMilliValidator = func() func(int64) error {
+		validators := apikeyquotarequestDescCurrentMonthlyCreditsMilli.Validators
+		fns := [...]func(int64) error{
+			validators[0].(func(int64) error),
+			validators[1].(func(int64) error),
+		}
+		return func(current_monthly_credits_milli int64) error {
+			for _, fn := range fns {
+				if err := fn(current_monthly_credits_milli); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// apikeyquotarequestDescRequestedMonthlyCreditsMilli is the schema descriptor for requested_monthly_credits_milli field.
+	apikeyquotarequestDescRequestedMonthlyCreditsMilli := apikeyquotarequestFields[7].Descriptor()
+	// apikeyquotarequest.RequestedMonthlyCreditsMilliValidator is a validator for the "requested_monthly_credits_milli" field. It is called by the builders before save.
+	apikeyquotarequest.RequestedMonthlyCreditsMilliValidator = func() func(int64) error {
+		validators := apikeyquotarequestDescRequestedMonthlyCreditsMilli.Validators
+		fns := [...]func(int64) error{
+			validators[0].(func(int64) error),
+			validators[1].(func(int64) error),
+		}
+		return func(requested_monthly_credits_milli int64) error {
+			for _, fn := range fns {
+				if err := fn(requested_monthly_credits_milli); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// apikeyquotarequestDescMentorApprovedMonthlyCreditsMilli is the schema descriptor for mentor_approved_monthly_credits_milli field.
+	apikeyquotarequestDescMentorApprovedMonthlyCreditsMilli := apikeyquotarequestFields[8].Descriptor()
+	// apikeyquotarequest.MentorApprovedMonthlyCreditsMilliValidator is a validator for the "mentor_approved_monthly_credits_milli" field. It is called by the builders before save.
+	apikeyquotarequest.MentorApprovedMonthlyCreditsMilliValidator = func() func(int64) error {
+		validators := apikeyquotarequestDescMentorApprovedMonthlyCreditsMilli.Validators
+		fns := [...]func(int64) error{
+			validators[0].(func(int64) error),
+			validators[1].(func(int64) error),
+		}
+		return func(mentor_approved_monthly_credits_milli int64) error {
+			for _, fn := range fns {
+				if err := fn(mentor_approved_monthly_credits_milli); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// apikeyquotarequestDescTeacherApprovedMonthlyCreditsMilli is the schema descriptor for teacher_approved_monthly_credits_milli field.
+	apikeyquotarequestDescTeacherApprovedMonthlyCreditsMilli := apikeyquotarequestFields[9].Descriptor()
+	// apikeyquotarequest.TeacherApprovedMonthlyCreditsMilliValidator is a validator for the "teacher_approved_monthly_credits_milli" field. It is called by the builders before save.
+	apikeyquotarequest.TeacherApprovedMonthlyCreditsMilliValidator = func() func(int64) error {
+		validators := apikeyquotarequestDescTeacherApprovedMonthlyCreditsMilli.Validators
+		fns := [...]func(int64) error{
+			validators[0].(func(int64) error),
+			validators[1].(func(int64) error),
+		}
+		return func(teacher_approved_monthly_credits_milli int64) error {
+			for _, fn := range fns {
+				if err := fn(teacher_approved_monthly_credits_milli); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// apikeyquotarequestDescReason is the schema descriptor for reason field.
+	apikeyquotarequestDescReason := apikeyquotarequestFields[10].Descriptor()
+	// apikeyquotarequest.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
+	apikeyquotarequest.ReasonValidator = func() func(string) error {
+		validators := apikeyquotarequestDescReason.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(reason string) error {
+			for _, fn := range fns {
+				if err := fn(reason); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// apikeyquotarequestDescMentorComment is the schema descriptor for mentor_comment field.
+	apikeyquotarequestDescMentorComment := apikeyquotarequestFields[13].Descriptor()
+	// apikeyquotarequest.MentorCommentValidator is a validator for the "mentor_comment" field. It is called by the builders before save.
+	apikeyquotarequest.MentorCommentValidator = apikeyquotarequestDescMentorComment.Validators[0].(func(string) error)
+	// apikeyquotarequestDescTeacherComment is the schema descriptor for teacher_comment field.
+	apikeyquotarequestDescTeacherComment := apikeyquotarequestFields[15].Descriptor()
+	// apikeyquotarequest.TeacherCommentValidator is a validator for the "teacher_comment" field. It is called by the builders before save.
+	apikeyquotarequest.TeacherCommentValidator = apikeyquotarequestDescTeacherComment.Validators[0].(func(string) error)
+	// apikeyquotarequestDescID is the schema descriptor for id field.
+	apikeyquotarequestDescID := apikeyquotarequestMixinFields0[0].Descriptor()
+	// apikeyquotarequest.DefaultID holds the default value on creation for the id field.
+	apikeyquotarequest.DefaultID = apikeyquotarequestDescID.Default.(func() uuid.UUID)
 	gatewaycallMixin := schema.GatewayCall{}.Mixin()
 	gatewaycallMixinFields0 := gatewaycallMixin[0].Fields()
 	_ = gatewaycallMixinFields0
@@ -770,6 +890,12 @@ func init() {
 	organizationmemberDescCreatedAt := organizationmemberMixinFields1[0].Descriptor()
 	// organizationmember.DefaultCreatedAt holds the default value on creation for the created_at field.
 	organizationmember.DefaultCreatedAt = organizationmemberDescCreatedAt.Default.(func() time.Time)
+	// organizationmemberDescUpdatedAt is the schema descriptor for updated_at field.
+	organizationmemberDescUpdatedAt := organizationmemberMixinFields1[1].Descriptor()
+	// organizationmember.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	organizationmember.DefaultUpdatedAt = organizationmemberDescUpdatedAt.Default.(func() time.Time)
+	// organizationmember.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	organizationmember.UpdateDefaultUpdatedAt = organizationmemberDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// organizationmemberDescID is the schema descriptor for id field.
 	organizationmemberDescID := organizationmemberMixinFields0[0].Descriptor()
 	// organizationmember.DefaultID holds the default value on creation for the id field.
@@ -848,6 +974,12 @@ func init() {
 	projectmemberDescCreatedAt := projectmemberMixinFields1[0].Descriptor()
 	// projectmember.DefaultCreatedAt holds the default value on creation for the created_at field.
 	projectmember.DefaultCreatedAt = projectmemberDescCreatedAt.Default.(func() time.Time)
+	// projectmemberDescUpdatedAt is the schema descriptor for updated_at field.
+	projectmemberDescUpdatedAt := projectmemberMixinFields1[1].Descriptor()
+	// projectmember.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	projectmember.DefaultUpdatedAt = projectmemberDescUpdatedAt.Default.(func() time.Time)
+	// projectmember.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	projectmember.UpdateDefaultUpdatedAt = projectmemberDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// projectmemberDescID is the schema descriptor for id field.
 	projectmemberDescID := projectmemberMixinFields0[0].Descriptor()
 	// projectmember.DefaultID holds the default value on creation for the id field.
