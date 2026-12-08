@@ -69,3 +69,104 @@ describe('project mentor hint and credit clamping', () => {
     })
   })
 })
+
+describe('one-time key claim SSE race protection', () => {
+  const approvedKey = {
+    id: 'key-approved',
+    name: 'Demo Approved Key',
+    status: 'approved' as const,
+    progress: { current: 'claim' as const, completed_steps: ['submitted', 'mentor_review', 'teacher_review'] as const },
+    organization: { id: 'org', name: 'Org', status: 'active' as const },
+    project: { id: 'project', organization_id: 'org', name: 'Project', status: 'active' as const, has_mentor: true, monthly_credit_quota: '500.000' },
+    models: [],
+    requested_monthly_credits: '100.000',
+    monthly_credits: '100.000',
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  }
+
+  const activeKey = {
+    ...approvedKey,
+    status: 'active' as const,
+    progress: { current: 'active' as const, completed_steps: ['submitted', 'mentor_review', 'teacher_review', 'claimed'] as const },
+  }
+
+  const dialogStubs = {
+    LoadingRegion: { template: '<div><slot/></div>' },
+    AppDialog: {
+      props: ['open', 'title'],
+      template: '<div v-if="open" :data-title="title"><slot/></div>',
+    },
+    StatusProgress: true,
+    StatusBadge: true,
+  }
+
+  it('keeps the one-time secret visible when api_key.status_changed arrives immediately after claim', async () => {
+    const { studentAPI } = await import('../../api/student')
+    vi.mocked(studentAPI.key).mockClear()
+    vi.mocked(studentAPI.keys)
+      .mockResolvedValueOnce([approvedKey as never])
+      .mockResolvedValue([activeKey as never])
+    vi.mocked(studentAPI.claim).mockResolvedValueOnce({
+      api_key: 'neb_sk_test_once_secret_after',
+      key_prefix: 'neb_sk_test',
+      claimed_at: '2026-12-08T00:00:00Z',
+    })
+
+    const wrapper = mount(StudentKeys, { global: { stubs: dialogStubs } })
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '一次性领取')!.trigger('click')
+    const confirmDialog = wrapper.get('[data-title="确认一次性领取"]')
+    await confirmDialog.findAll('button').find(button => button.text() === '确认领取')!.trigger('click')
+    await flushPromises()
+
+    window.dispatchEvent(new CustomEvent('nebula:refresh', {
+      detail: { event: 'api_key.status_changed', data: { api_key_id: 'key-approved', status: 'active' } },
+    }))
+    await flushPromises()
+
+    expect(studentAPI.key).not.toHaveBeenCalled()
+    const secretDialog = wrapper.get('[data-title="立即保存 API Key"]')
+    expect(secretDialog.text()).toContain('neb_sk_test_once_secret_after')
+    expect(wrapper.find('[data-title="申请详情"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('does not clobber the one-time secret when SSE arrives while claim request is still in flight', async () => {
+    const { studentAPI } = await import('../../api/student')
+    vi.mocked(studentAPI.key).mockClear()
+    vi.mocked(studentAPI.keys)
+      .mockResolvedValueOnce([approvedKey as never])
+      .mockResolvedValue([activeKey as never])
+
+    let resolveClaim!: (value: { api_key: string; key_prefix: string; claimed_at: string }) => void
+    vi.mocked(studentAPI.claim).mockImplementationOnce(
+      () => new Promise(resolve => { resolveClaim = resolve }),
+    )
+
+    const wrapper = mount(StudentKeys, { global: { stubs: dialogStubs } })
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '一次性领取')!.trigger('click')
+    await wrapper.get('[data-title="确认一次性领取"]').findAll('button').find(button => button.text() === '确认领取')!.trigger('click')
+
+    // SSE notification arrives while claim HTTP call is still in-flight
+    window.dispatchEvent(new CustomEvent('nebula:refresh', {
+      detail: { event: 'api_key.status_changed', data: { api_key_id: 'key-approved', status: 'active' } },
+    }))
+    await flushPromises()
+
+    resolveClaim({
+      api_key: 'neb_sk_test_once_secret_inflight',
+      key_prefix: 'neb_sk_test',
+      claimed_at: '2026-12-08T00:00:00Z',
+    })
+    await flushPromises()
+
+    expect(studentAPI.key).not.toHaveBeenCalled()
+    const secretDialog = wrapper.get('[data-title="立即保存 API Key"]')
+    expect(secretDialog.text()).toContain('neb_sk_test_once_secret_inflight')
+    wrapper.unmount()
+  })
+})

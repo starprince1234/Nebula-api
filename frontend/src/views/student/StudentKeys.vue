@@ -12,7 +12,7 @@ import { useToast } from '../../composables/useToast'
 import { changedApiKeyID } from '../../utils/keyStatusEvents'
 
 const orgs = ref<Organization[]>([]), projects = ref<Project[]>([]), models = ref<Model[]>([]), keys = ref<ApiKey[]>([]), quotaRequests = ref<QuotaRequest[]>([])
-const detail = ref<ApiKey | null>(null), secret = ref(''), copied = ref(false), claimConfirm = ref<ApiKey | null>(null)
+const detail = ref<ApiKey | null>(null), secret = ref(''), copied = ref(false), claimConfirm = ref<ApiKey | null>(null), claimingKeyID = ref<string | null>(null), claimedKeyName = ref('')
 const modelDialog = ref(false), marketOpen = ref(false), error = ref(''), modelError = ref(''), claimError = ref('')
 const quotaTarget = ref<ApiKey | null>(null), quotaError = ref(''), quotaForm = reactive({ requested_monthly_credits: '', reason: '' })
 const modelQuery = ref(''), marketPage = ref(1), nameTouched = ref(false), creditsTouched = ref(false)
@@ -76,10 +76,28 @@ function toggleModel(model: Model) { const index = form.models.findIndex(value =
 function resetCustom() { Object.assign(custom, { model_id: '', display_name: '' }); nameTouched.value = false; modelError.value = '' }
 function acceptModel() { const modelID = custom.model_id.trim(); if (!modelID) { modelError.value = '模型 ID 必填'; return } const existing = models.value.find(model => model.model_id.toLowerCase() === modelID.toLowerCase()); if (existing) { toggleModel(existing) } else if (!selected(modelID) && form.models.length < 100) { form.models.push({ model_id: modelID, ...(custom.display_name.trim() ? { display_name: custom.display_name.trim() } : {}) }) } modelDialog.value = false; resetCustom() }
 async function submit() { if (!canSubmit.value) return; error.value = ''; try { await studentAPI.submit({ ...form }); Object.assign(form, { organization_id: '', project_id: '', models: [], name: '', requested_monthly_credits: '2000.000' }); creditsTouched.value = false; projects.value = []; keys.value = await studentAPI.keys(); toast.success('密钥申请已提交') } catch (caught) { error.value = msg(caught) } }
-async function show(id: string) { try { detail.value = await studentAPI.key(id); secret.value = ''; copied.value = false } catch (caught) { error.value = msg(caught) } }
-async function claim() { if (!claimConfirm.value) return; claimError.value = ''; try { const result = await studentAPI.claim(claimConfirm.value.id); secret.value = result.api_key; detail.value = claimConfirm.value; claimConfirm.value = null; keys.value = await studentAPI.keys() } catch (caught) { claimError.value = msg(caught) } }
+async function show(id: string) { try { detail.value = await studentAPI.key(id) } catch (caught) { error.value = msg(caught) } }
+async function claim() {
+  const target = claimConfirm.value
+  if (!target || claimingKeyID.value) return
+  claimError.value = ''
+  claimingKeyID.value = target.id
+  try {
+    const result = await studentAPI.claim(target.id)
+    secret.value = result.api_key
+    copied.value = false
+    claimedKeyName.value = target.name
+    claimConfirm.value = null
+    detail.value = null
+    try { keys.value = await studentAPI.keys() } catch (caught) { error.value = msg(caught) }
+  } catch (caught) {
+    claimError.value = msg(caught)
+  } finally {
+    claimingKeyID.value = null
+  }
+}
 async function copy() { try { await navigator.clipboard.writeText(secret.value); copied.value = true; toast.success('已复制密钥') } catch { toast.error('复制失败，请手动复制') } }
-function closeSecret() { if (secret.value && !copied.value && !confirm('密钥尚未复制，关闭后无法再次查看。确定关闭？')) return; secret.value = ''; detail.value = null }
+function closeSecret() { if (secret.value && !copied.value && !confirm('密钥尚未复制，关闭后无法再次查看。确定关闭？')) return; secret.value = ''; copied.value = false; claimedKeyName.value = '' }
 function openQuotaDialog(key: ApiKey) {
   quotaError.value = ''
   quotaForm.requested_monthly_credits = key.monthly_credits ?? key.requested_monthly_credits ?? ''
@@ -110,10 +128,13 @@ async function refresh(event: Event) {
   const payload = (event as CustomEvent).detail
   if (payload?.event === 'api_key.status_changed') {
     const changedID = changedApiKeyID(keys.value, payload.data)
+    const nextStatus = typeof payload.data?.status === 'string' ? payload.data.status : ''
     try {
       [keys.value, quotaRequests.value] = await Promise.all([studentAPI.keys(), studentAPI.quotaRequests()])
     } catch (caught) { error.value = msg(caught) }
-    if (changedID) await show(changedID)
+    if (changedID && nextStatus !== 'active' && !secret.value && !claimingKeyID.value) {
+      await show(changedID)
+    }
     return
   }
   if (payload?.event === 'models.common_changed') {
@@ -191,7 +212,7 @@ onBeforeUnmount(() => window.removeEventListener('nebula:refresh', refresh))
     <AppDialog :open="Boolean(claimConfirm)" title="确认一次性领取" @update:open="claimConfirm = $event ? claimConfirm : null">
       <p v-if="claimError" class="error banner">{{ claimError }}</p>
       <p>完整 API Key 仅显示一次。</p>
-      <button class="button primary" @click="claim">确认领取</button>
+      <button type="button" class="button primary" :disabled="Boolean(claimingKeyID)" @click="claim">{{ claimingKeyID ? '领取中…' : '确认领取' }}</button>
     </AppDialog>
     <AppDialog :open="Boolean(quotaTarget)" :title="`申请月度增额 · ${quotaTarget?.name || ''}`" @update:open="quotaTarget = $event ? quotaTarget : null">
       <p v-if="quotaError" class="error banner">{{ quotaError }}</p>
@@ -202,9 +223,13 @@ onBeforeUnmount(() => window.removeEventListener('nebula:refresh', refresh))
         <div class="actions"><button class="button primary">提交增额申请</button></div>
       </form>
     </AppDialog>
-    <AppDialog :open="Boolean(detail)" :title="secret ? '立即保存 API Key' : '申请详情'" @update:open="$event ? null : (secret ? closeSecret() : detail = null)">
-      <template v-if="secret"><p class="secret">{{ secret }}</p><button class="button secondary" @click="copy">{{ copied ? '已复制' : '复制密钥' }}</button></template>
-      <template v-else-if="detail"><StatusProgress :current="detail.progress.current" :completed="detail.progress.completed_steps" /><p>学生申请 {{ detail.requested_monthly_credits }} · 导师审核 {{ detail.mentor_monthly_credits ?? '—' }} · 最终额度 {{ detail.monthly_credits ?? '—' }} credits</p><p>{{ detail.models.map(model => `${model.model_id} (${model.credit_multiplier ?? '未配置'}x)`).join('、') }}</p></template>
+    <AppDialog :open="Boolean(detail)" title="申请详情" @update:open="detail = $event ? detail : null">
+      <template v-if="detail"><StatusProgress :current="detail.progress.current" :completed="detail.progress.completed_steps" /><p>学生申请 {{ detail.requested_monthly_credits }} · 导师审核 {{ detail.mentor_monthly_credits ?? '—' }} · 最终额度 {{ detail.monthly_credits ?? '—' }} credits</p><p>{{ detail.models.map(model => `${model.model_id} (${model.credit_multiplier ?? '未配置'}x)`).join('、') }}</p></template>
+    </AppDialog>
+    <AppDialog :open="Boolean(secret)" title="立即保存 API Key" @update:open="$event ? null : closeSecret()">
+      <p v-if="claimedKeyName" class="muted">{{ claimedKeyName }} · 完整密钥仅本次显示，关闭前请务必复制保存。</p>
+      <p class="secret">{{ secret }}</p>
+      <div class="actions"><button type="button" class="button secondary" @click="copy">{{ copied ? '已复制' : '复制密钥' }}</button><button type="button" class="button primary" @click="closeSecret">我已保存，关闭</button></div>
     </AppDialog>
   </section>
 </template>
