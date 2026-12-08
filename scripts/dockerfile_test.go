@@ -62,8 +62,8 @@ func TestProductionDeploymentUsesDirectTunnelAndCompatibleSeccomp(t *testing.T) 
 	if !strings.Contains(deployScript, "Starting Matrix model catalog worker") {
 		t.Fatal("production deployment must start the Matrix model catalog worker")
 	}
-	if !strings.Contains(deployScript, `docker image inspect "$image"`) {
-		t.Fatal("production deployment must reuse cached pinned third-party images before pulling")
+	if !strings.Contains(deployScript, `docker image inspect "$target_image"`) || !strings.Contains(deployScript, `ensure_pinned_image "Dockerfile base"`) {
+		t.Fatal("production deployment must reuse cached pinned service and Dockerfile base images before pulling")
 	}
 	if !strings.Contains(ciDeployScript, `rm -rf -- '$remote_root'`) {
 		t.Fatal("source synchronization must replace the deployment source directory")

@@ -196,26 +196,52 @@ if [[ -z "${CF_TUNNEL_TOKEN:-}" || "$CF_TUNNEL_TOKEN" == replace_with* ]]; then
 fi
 export TUNNEL_TOKEN="$CF_TUNNEL_TOKEN"
 
+ensure_pinned_image() {
+  local label="$1"
+  local target_image="$2"
+  local suffix=""
+  local candidates=("$target_image")
+  local candidate=""
+  local attempt=0
+
+  if docker image inspect "$target_image" >/dev/null 2>&1; then
+    printf 'Using cached pinned image for %s (%s)\n' "$label" "$target_image"
+    return 0
+  fi
+
+  if [[ "$target_image" == docker.m.daocloud.io/* ]]; then
+    suffix="${target_image#docker.m.daocloud.io/}"
+    candidates+=("docker.1ms.run/$suffix" "docker.xuanyuan.me/$suffix")
+  fi
+
+  for candidate in "${candidates[@]}"; do
+    for attempt in 1 2; do
+      printf 'Pulling pinned image for %s from %s (attempt %s/2)\n' "$label" "$candidate" "$attempt"
+      if docker pull --quiet "$candidate"; then
+        if [[ "$candidate" != "$target_image" ]]; then
+          docker tag "$candidate" "$target_image"
+        fi
+        return 0
+      fi
+      sleep 3
+    done
+  done
+
+  printf 'Failed to resolve pinned image for %s (%s)\n' "$label" "$target_image" >&2
+  return 1
+}
+
 compose=(docker compose --project-name "$compose_project" --file compose.production.yaml)
 "${compose[@]}" config --quiet
 for service in postgres redis cloudflared; do
   image="$("${compose[@]}" config --images "$service")"
-  if [[ -n "$image" ]] && docker image inspect "$image" >/dev/null 2>&1; then
-    printf 'Using cached pinned production image for %s (%s)\n' "$service" "$image"
-    continue
-  fi
-  for attempt in 1 2 3; do
-    printf 'Pulling production image for %s (attempt %s/3)\n' "$service" "$attempt"
-    if "${compose[@]}" pull --quiet "$service"; then
-      break
-    fi
-    if ((attempt == 3)); then
-      exit 1
-    fi
-    sleep 5
-  done
-  pause_between_stages
+  ensure_pinned_image "service $service" "$image"
 done
+while IFS= read -r base_image; do
+  [[ -n "$base_image" ]] || continue
+  ensure_pinned_image "Dockerfile base" "$base_image"
+done < <(awk '/^FROM / {print $2}' Dockerfile)
+pause_between_stages
 
 printf 'Building backend image with single-core Go compilation and persistent BuildKit caches\n'
 for attempt in 1 2; do
