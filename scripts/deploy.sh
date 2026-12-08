@@ -233,14 +233,16 @@ ensure_pinned_image() {
 
 compose=(docker compose --project-name "$compose_project" --file compose.production.yaml)
 "${compose[@]}" config --quiet
-for service in postgres redis cloudflared; do
-  image="$("${compose[@]}" config --images "$service")"
-  ensure_pinned_image "service $service" "$image"
-done
+while IFS= read -r image; do
+  image="${image%$'\r'}"
+  [[ -n "$image" ]] || continue
+  ensure_pinned_image "compose dependency" "$image"
+done < <("${compose[@]}" config --images | grep -v "^nebula-api-backend:" | sort -u)
 while IFS= read -r base_image; do
+  base_image="${base_image%$'\r'}"
   [[ -n "$base_image" ]] || continue
   ensure_pinned_image "Dockerfile base" "$base_image"
-done < <(awk '/^FROM / {print $2}' Dockerfile)
+done < <(awk '/^FROM / {print $2}' Dockerfile | sort -u)
 pause_between_stages
 
 printf 'Building backend image with single-core Go compilation and persistent BuildKit caches\n'
