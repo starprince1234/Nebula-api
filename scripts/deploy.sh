@@ -199,13 +199,35 @@ export TUNNEL_TOKEN="$CF_TUNNEL_TOKEN"
 compose=(docker compose --project-name "$compose_project" --file compose.production.yaml)
 "${compose[@]}" config --quiet
 for service in postgres redis cloudflared; do
-  printf 'Pulling production image for %s\n' "$service"
-  "${compose[@]}" pull --quiet "$service"
+  image="$("${compose[@]}" config --images "$service")"
+  if [[ -n "$image" ]] && docker image inspect "$image" >/dev/null 2>&1; then
+    printf 'Using cached pinned production image for %s (%s)\n' "$service" "$image"
+    continue
+  fi
+  for attempt in 1 2 3; do
+    printf 'Pulling production image for %s (attempt %s/3)\n' "$service" "$attempt"
+    if "${compose[@]}" pull --quiet "$service"; then
+      break
+    fi
+    if ((attempt == 3)); then
+      exit 1
+    fi
+    sleep 5
+  done
   pause_between_stages
 done
 
 printf 'Building backend image with single-core Go compilation and persistent BuildKit caches\n'
-"${compose[@]}" build backend
+for attempt in 1 2; do
+  if "${compose[@]}" build backend; then
+    break
+  fi
+  if ((attempt == 2)); then
+    exit 1
+  fi
+  printf 'Backend build failed (attempt %s/2); retrying in 5s\n' "$attempt" >&2
+  sleep 5
+done
 pause_between_stages
 
 printf 'Starting postgres\n'
