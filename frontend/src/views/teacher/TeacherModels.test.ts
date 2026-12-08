@@ -125,4 +125,94 @@ describe('TeacherModels', () => {
     const wizard = wrapper.findAll('[role="dialog"]').find(dialog => dialog.attributes('aria-label') === 'M1')!
     expect(wizard.text()).toContain('修改已有模型倍率时必须填写变更原因')
   })
+
+  it('disables provider selection and omits provider_id when updating an existing binding', async () => {
+    const model = { model_id: 'm1', display_name: 'M1', description: null, category: 'text' as const, capabilities: [], input_modalities: [], output_modalities: [], context_window: null, max_input_tokens: null, max_output_tokens: null, is_common: true, status: 'active' as const, route_ready: true, credit_multiplier: '1.000' }
+    const existingBinding = { id: 'binding-1', model_id: 'm1', provider_id: 'provider-1', upstream_model_name: 'deepseek-chat', adapter: 'openai_compatible' as const, priority: 100, status: 'active' as const, created_at: '2026-08-31T00:00:00Z', updated_at: '2026-08-31T00:00:00Z' }
+    vi.mocked(teacherAPI.model).mockResolvedValue({ model, bindings: [existingBinding] })
+    vi.mocked(teacherAPI.updateBinding).mockResolvedValue({ ...existingBinding, upstream_model_name: 'deepseek-V4-pro' })
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '配置')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text().includes('Binding'))!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '编辑')!.trigger('click')
+
+    const bindingDialog = wrapper.findAll('[role="dialog"]').find(dialog => dialog.attributes('aria-label') === '编辑 Binding')!
+    const selects = bindingDialog.findAll('select')
+    expect(selects[0].attributes('disabled')).toBeDefined()
+
+    const upstreamInput = bindingDialog.findAll('input')[0]
+    await upstreamInput.setValue('deepseek-V4-pro')
+    await bindingDialog.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(teacherAPI.updateBinding).toHaveBeenCalledWith('binding-1', {
+      upstream_model_name: 'deepseek-V4-pro',
+      adapter: 'openai_compatible',
+      priority: 100,
+      status: 'active',
+    })
+    const payload = vi.mocked(teacherAPI.updateBinding).mock.calls[0][1] as Record<string, unknown>
+    expect(payload).not.toHaveProperty('provider_id')
+  })
+
+  it('probes connectivity optionally in the binding dialog without blocking save and disables probe for unsupported adapters', async () => {
+    vi.mocked(teacherAPI.probeModel)
+      .mockResolvedValueOnce({
+        results: [{ endpoint: 'chat_completions', path: '/v1/chat/completions', http_status: 200, duration_ms: 42, truncated: false, limits: {} }],
+        configuration: {},
+      })
+      .mockResolvedValueOnce({
+        results: [{ endpoint: 'chat_completions', path: '/v1/chat/completions', http_status: 404, duration_ms: 18, truncated: false, error: 'model not found', limits: {} }],
+        configuration: {},
+      })
+    vi.mocked(teacherAPI.createBinding).mockResolvedValue({
+      id: 'binding-2', model_id: 'm1', provider_id: 'provider-1', upstream_model_name: 'wrong-name', adapter: 'openai_compatible', priority: 100, status: 'active', created_at: '2026-08-31T00:00:00Z', updated_at: '2026-08-31T00:00:00Z',
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '配置')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text().includes('Binding'))!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '＋')!.trigger('click')
+
+    const bindingDialog = wrapper.findAll('[role="dialog"]').find(dialog => dialog.attributes('aria-label') === '新增 Binding')!
+    const selects = bindingDialog.findAll('select')
+    await selects[0].setValue('provider-1')
+    await bindingDialog.findAll('input')[0].setValue('deepseek-chat')
+
+    const probeBtn = () => bindingDialog.findAll('button').find(button => button.text().includes('测试连通性'))!
+    await probeBtn().trigger('click')
+    await flushPromises()
+    expect(teacherAPI.probeModel).toHaveBeenCalledWith({
+      provider_id: 'provider-1',
+      upstream_model_name: 'deepseek-chat',
+      endpoints: ['chat_completions'],
+    })
+    expect(bindingDialog.text()).toContain('连通性测试通过')
+
+    await bindingDialog.findAll('input')[0].setValue('wrong-name')
+    await probeBtn().trigger('click')
+    await flushPromises()
+    expect(bindingDialog.text()).toContain('连通性测试失败')
+    expect(bindingDialog.text()).toContain('/v1/chat/completions (HTTP 404)')
+
+    await selects[1].setValue('openai_images')
+    expect(probeBtn().attributes('disabled')).toBeDefined()
+    expect(bindingDialog.text()).toContain('当前端点类型不支持自动探活')
+
+    await selects[1].setValue('openai_compatible')
+    await bindingDialog.find('form').trigger('submit')
+    await flushPromises()
+    expect(teacherAPI.createBinding).toHaveBeenCalledWith('m1', {
+      provider_id: 'provider-1',
+      upstream_model_name: 'wrong-name',
+      adapter: 'openai_compatible',
+      priority: 100,
+      status: 'active',
+    })
+  })
 })

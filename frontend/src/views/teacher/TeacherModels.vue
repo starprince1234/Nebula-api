@@ -31,18 +31,26 @@ const probeEndpointOptions: Array<{ value: ProbeEndpoint; label: string }> = [
   { value: 'chat_completions', label: 'Chat / Completions' }, { value: 'responses', label: 'Responses' },
   { value: 'messages', label: 'Messages' }, { value: 'embeddings', label: 'Embeddings' }, { value: 'rerank', label: 'Rerank' },
 ]
+const bindingProbeEndpoint: Partial<Record<BindingAdapter, ProbeEndpoint>> = {
+  openai_compatible: 'chat_completions',
+  openai_responses: 'responses',
+  anthropic: 'messages',
+  openai_embeddings: 'embeddings',
+  cohere_rerank_v2: 'rerank',
+}
 
 const rows = ref<Model[]>([]), providers = ref<Provider[]>([]), tab = ref<'common' | 'all'>('common'), query = ref('')
 const selected = ref<{ model: Model; bindings: Binding[] } | null>(null), dialogOpen = ref(false), step = ref(1), error = ref(''), dialogError = ref(''), probeError = ref(''), bindingError = ref('')
 const catalog = ref<any[]>([]), catalogPage = ref(1), catalogTotal = ref(0), catalogQuery = ref('')
 const quickFillPromptOpen = ref(false), quickFillPromptShown = ref(false), probeOpen = ref(false), probePending = ref(false)
-const multiplierReason = ref(''), bindingOpen = ref(false), editingBinding = ref<Binding | null>(null)
+const multiplierReason = ref(''), bindingOpen = ref(false), editingBinding = ref<Binding | null>(null), bindingProbePending = ref(false), bindingProbeNotice = ref('')
 const toast = useToast(), loadState = useLoadState(), route = useRoute(), router = useRouter()
 const modelForm = reactive<any>({ model_id: '', display_name: '', description: '', category: 'text', capabilities: [] as ModelCapability[], input_modalities: ['text'], output_modalities: ['text'], context_window: DEFAULT_CONTEXT_WINDOW, max_input_tokens: DEFAULT_MAX_INPUT_TOKENS, max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS, is_common: false, status: 'pending_configuration' as ModelStatus, credit_multiplier: '1.000' })
 const bindingForm = reactive({ provider_id: '', upstream_model_name: '', adapter: 'openai_compatible' as BindingAdapter, priority: 100, status: 'active' as 'active' | 'inactive' })
 const probeForm = reactive<{ provider_id: string; base_url: string; credential: string; upstream_model_name: string; endpoints: ProbeEndpoint[] }>({ provider_id: '', base_url: '', credential: '', upstream_model_name: '', endpoints: ['chat_completions'] })
 const filtered = computed(() => rows.value.filter(model => (tab.value === 'all' || model.is_common) && (!query.value || `${model.display_name} ${model.model_id}`.toLowerCase().includes(query.value.toLowerCase()))).sort((a, b) => a.display_name.localeCompare(b.display_name)))
 const maxCatalogPage = computed(() => Math.max(1, Math.ceil(catalogTotal.value / 20)))
+const bindingProbeEndpointCurrent = computed(() => bindingProbeEndpoint[bindingForm.adapter] ?? null)
 
 async function load() { await loadState.run(async () => { try { [rows.value, providers.value] = await Promise.all([teacherAPI.models(), teacherAPI.providers()]); error.value = ''; const target = String(route.query.model || ''); if (target) { const row = rows.value.find(item => item.model_id === target); if (row) await open(row) } } catch (e) { error.value = msg(e) } }) }
 function defaultDescription() { const name = String(modelForm.display_name || modelForm.model_id).trim(); return name ? `${name}（${modelForm.model_id}）` : modelForm.model_id }
@@ -50,7 +58,7 @@ function ensureBaseDefaults() { if (!String(modelForm.description || '').trim())
 function resetProbeForm() { Object.assign(probeForm, { provider_id: '', base_url: '', credential: '', upstream_model_name: modelForm.model_id, endpoints: ['chat_completions'] }); probeError.value = '' }
 function reset() { Object.assign(modelForm, { model_id: '', display_name: '', description: '', category: 'text', capabilities: [], input_modalities: ['text'], output_modalities: ['text'], context_window: DEFAULT_CONTEXT_WINDOW, max_input_tokens: DEFAULT_MAX_INPUT_TOKENS, max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS, is_common: false, status: 'pending_configuration', credit_multiplier: '1.000' }); selected.value = null; step.value = 1; dialogOpen.value = true; multiplierReason.value = ''; catalog.value = []; catalogPage.value = 1; catalogTotal.value = 0; catalogQuery.value = ''; quickFillPromptShown.value = false; quickFillPromptOpen.value = false; probeOpen.value = false; dialogError.value = ''; bindingError.value = ''; resetProbeForm() }
 async function open(model: Model) { dialogError.value = ''; bindingError.value = ''; error.value = ''; selected.value = await teacherAPI.model(model.model_id); Object.assign(modelForm, selected.value.model); step.value = 1; dialogOpen.value = true; multiplierReason.value = ''; quickFillPromptShown.value = false; quickFillPromptOpen.value = false; probeOpen.value = false; resetProbeForm(); await router.replace({ query: { model: model.model_id } }) }
-function close() { dialogOpen.value = false; selected.value = null; quickFillPromptOpen.value = false; probeOpen.value = false; bindingOpen.value = false; dialogError.value = ''; probeError.value = ''; bindingError.value = ''; void router.replace({ query: {} }) }
+function close() { dialogOpen.value = false; selected.value = null; quickFillPromptOpen.value = false; probeOpen.value = false; bindingOpen.value = false; dialogError.value = ''; probeError.value = ''; bindingError.value = ''; bindingProbeNotice.value = ''; void router.replace({ query: {} }) }
 function canOpenStep(target: number) { if (selected.value || target === 1) return true; return target === 2 && Boolean(String(modelForm.model_id).trim() && String(modelForm.display_name).trim()) }
 function goToStep(target: number) { if (!canOpenStep(target)) return; dialogError.value = ''; step.value = target; if (target === 2) enterBaseStep() }
 function enterBaseStep() { ensureBaseDefaults(); step.value = 2; if (!quickFillPromptShown.value) { quickFillPromptShown.value = true; quickFillPromptOpen.value = true } }
@@ -63,8 +71,73 @@ function applyProbeConfiguration(configuration: ProbeResponse['configuration']) 
 function hasConfigurationUpdates(configuration?: ProbeResponse['configuration']) { return Boolean(configuration && (configuration.description || configuration.category || configuration.capabilities?.length || configuration.input_modalities?.length || configuration.output_modalities?.length || configuration.context_window || configuration.max_input_tokens || configuration.max_output_tokens)) }
 function formatProbeFailures(results: ProbeResponse['results']) { return results.filter(item => item.http_status < 200 || item.http_status >= 300).map(item => `${item.path} (${item.http_status ? `HTTP ${item.http_status}` : item.error || '连接失败'})`).join('、') }
 async function probe() { probeError.value = ''; try { probePending.value = true; probeForm.upstream_model_name = probeForm.upstream_model_name.trim() || modelForm.model_id; const result = await teacherAPI.probeModel({ provider_id: probeForm.provider_id || undefined, base_url: probeForm.base_url.trim() || undefined, credential: probeForm.credential || undefined, upstream_model_name: probeForm.upstream_model_name, endpoints: probeForm.endpoints }); const updated = hasConfigurationUpdates(result.configuration); if (updated) applyProbeConfiguration(result.configuration); const allSucceeded = result.results.filter(item => item.http_status >= 200 && item.http_status < 300); const endpointProbes = result.results.filter(item => item.endpoint !== 'models'); const endpointSucceeded = endpointProbes.filter(item => item.http_status >= 200 && item.http_status < 300); if (allSucceeded.length === 0 || (endpointProbes.length > 0 && endpointSucceeded.length === 0)) { const detail = formatProbeFailures(endpointProbes.length > 0 && allSucceeded.length > 0 ? endpointProbes : result.results); probeError.value = allSucceeded.length > 0 && updated ? `模型目录已读取并填充基础配置，但所选端点测试失败：${detail}` : `测试失败：${detail || '上游未返回成功响应'}，请检查 Base URL、凭据或上游模型名`; return } probeOpen.value = false; probeForm.credential = ''; toast.success(updated ? '一键填充完成，已自动更新基础配置' : '端点测试通过，已保留当前基础配置') } catch (e) { probeError.value = msg(e) } finally { probePending.value = false } }
-function openBinding(binding?: Binding) { bindingError.value = ''; editingBinding.value = binding || null; Object.assign(bindingForm, { provider_id: binding?.provider_id || '', upstream_model_name: binding?.upstream_model_name || modelForm.model_id, adapter: binding?.adapter || 'openai_compatible', priority: binding?.priority ?? 100, status: binding?.status || 'active' }); bindingOpen.value = true }
-async function saveBinding() { bindingError.value = ''; try { if (editingBinding.value) await teacherAPI.updateBinding(editingBinding.value.id, bindingForm); else await teacherAPI.createBinding(modelForm.model_id, bindingForm); selected.value = await teacherAPI.model(modelForm.model_id); bindingOpen.value = false; step.value = 4; toast.success('Binding 已保存'); await load() } catch (e) { bindingError.value = msg(e) } }
+function openBinding(binding?: Binding) { bindingError.value = ''; bindingProbeNotice.value = ''; editingBinding.value = binding || null; Object.assign(bindingForm, { provider_id: binding?.provider_id || '', upstream_model_name: binding?.upstream_model_name || modelForm.model_id, adapter: binding?.adapter || 'openai_compatible', priority: binding?.priority ?? 100, status: binding?.status || 'active' }); bindingOpen.value = true }
+async function testBindingConnectivity() {
+  bindingError.value = ''
+  bindingProbeNotice.value = ''
+  const upstreamModelName = bindingForm.upstream_model_name.trim()
+  if (!bindingForm.provider_id || !upstreamModelName) {
+    bindingError.value = '请先选择供应商并填写上游模型名'
+    return
+  }
+  const endpoint = bindingProbeEndpointCurrent.value
+  if (!endpoint) {
+    bindingProbeNotice.value = '当前端点类型不支持自动探活，可直接保存。'
+    return
+  }
+  try {
+    bindingProbePending.value = true
+    const result = await teacherAPI.probeModel({
+      provider_id: bindingForm.provider_id,
+      upstream_model_name: upstreamModelName,
+      endpoints: [endpoint],
+    })
+    const endpointProbes = result.results.filter(item => item.endpoint !== 'models')
+    const targets = endpointProbes.length > 0 ? endpointProbes : result.results
+    const succeeded = targets.filter(item => item.http_status >= 200 && item.http_status < 300)
+    if (succeeded.length > 0) {
+      bindingProbeNotice.value = '连通性测试通过（上游响应正常）'
+      toast.success('Binding 连通性测试通过')
+      return
+    }
+    const detail = formatProbeFailures(targets)
+    bindingError.value = `连通性测试失败：${detail || '上游未返回成功响应'}（如确认配置无误仍可直接保存）`
+  } catch (e) {
+    bindingError.value = `连通性测试失败：${msg(e)}（如确认配置无误仍可直接保存）`
+  } finally {
+    bindingProbePending.value = false
+  }
+}
+async function saveBinding() {
+  bindingError.value = ''
+  const upstreamModelName = bindingForm.upstream_model_name.trim()
+  try {
+    if (editingBinding.value) {
+      await teacherAPI.updateBinding(editingBinding.value.id, {
+        upstream_model_name: upstreamModelName,
+        adapter: bindingForm.adapter,
+        priority: bindingForm.priority,
+        status: bindingForm.status,
+      })
+    } else {
+      await teacherAPI.createBinding(modelForm.model_id, {
+        provider_id: bindingForm.provider_id,
+        upstream_model_name: upstreamModelName,
+        adapter: bindingForm.adapter,
+        priority: bindingForm.priority,
+        status: bindingForm.status,
+      })
+    }
+    selected.value = await teacherAPI.model(modelForm.model_id)
+    bindingOpen.value = false
+    bindingProbeNotice.value = ''
+    step.value = 4
+    toast.success('Binding 已保存')
+    await load()
+  } catch (e) {
+    bindingError.value = msg(e)
+  }
+}
 async function toggleStatus() { dialogError.value = ''; try { const next = modelForm.status === 'active' ? 'inactive' : 'active'; await teacherAPI.updateModel({ model_id: modelForm.model_id, status: next }); toast.success(next === 'active' ? '模型已启用' : '模型已停用'); await load(); close() } catch (e) { dialogError.value = msg(e) } }
 function msg(e: unknown) { return e instanceof APIError ? e.message : '请求失败' }
 onMounted(load)
@@ -86,6 +159,6 @@ onMounted(load)
     </AppDialog>
     <AppDialog :open="quickFillPromptOpen" title="基础配置已有默认值" @update:open="quickFillPromptOpen = $event"><p><strong>好消息：</strong>模型的基础信息已经自动填入默认值，你可以直接继续配置或保存。</p><p class="muted">是否现在连接供应商，通过 <code>/v1/models</code> 和所选真实端点进一步补全简介、标签、能力与容量？</p><div class="actions"><button class="button ghost" @click="quickFillPromptOpen = false">否，采用默认值</button><span class="muted">选否则会采用默认值进入下一步</span><button class="button primary" @click="startQuickFill">是，开始一键填充</button></div></AppDialog>
     <AppDialog :open="probeOpen" title="一键配置" wide @update:open="probeOpen = $event"><p v-if="probeError" class="error banner">{{ probeError }}</p><form @submit.prevent="probe"><div class="grid two"><label>模型 ID<input :value="modelForm.model_id" readonly></label><label>上游模型名<input v-model="probeForm.upstream_model_name" required></label></div><label>注册供应商<select v-model="probeForm.provider_id"><option value="">手写供应商</option><option v-for="provider in providers" :key="provider.id" :value="provider.id">{{ provider.name }}</option></select></label><template v-if="!probeForm.provider_id"><label>供应商 Base URL<input v-model="probeForm.base_url" placeholder="https://api.example.com/v1" required></label><label>临时测试 Key<input v-model="probeForm.credential" type="password" required></label></template><fieldset><legend>测试端点</legend><label v-for="item in probeEndpointOptions" :key="item.value" class="checkbox-option"><input v-model="probeForm.endpoints" type="checkbox" :value="item.value">{{ item.label }}</label></fieldset><p class="muted">系统还会自动请求供应商 <code>/v1/models</code>，只将匹配模型的标准化信息带回基础配置，不在页面展示上游响应正文。</p><div class="actions"><button class="button primary" :disabled="probePending || probeForm.endpoints.length === 0">{{ probePending ? '正在测试…' : '开始测试并自动填充' }}</button></div></form></AppDialog>
-    <AppDialog :open="bindingOpen" :title="editingBinding ? '编辑 Binding' : '新增 Binding'" wide @update:open="bindingOpen = $event"><p v-if="bindingError" class="error banner">{{ bindingError }}</p><form @submit.prevent="saveBinding"><label>供应商<select v-model="bindingForm.provider_id" required><option value="">请选择</option><option v-for="provider in providers" :key="provider.id" :value="provider.id">{{ provider.name }}</option></select></label><label>上游模型名<input v-model="bindingForm.upstream_model_name" required></label><label>端点类型<select v-model="bindingForm.adapter"><option v-for="item in adapterOptions" :key="item.value" :value="item.value">{{ item.label }}</option></select></label><div class="grid two"><label>优先级<input v-model.number="bindingForm.priority" type="number" min="0"></label><label>状态<select v-model="bindingForm.status"><option value="active">已启用</option><option value="inactive">已停用</option></select></label></div><div class="actions"><button class="button primary">保存</button></div></form></AppDialog>
+    <AppDialog :open="bindingOpen" :title="editingBinding ? '编辑 Binding' : '新增 Binding'" wide @update:open="bindingOpen = $event"><p v-if="bindingError" class="error banner">{{ bindingError }}</p><p v-if="bindingProbeNotice" class="muted">{{ bindingProbeNotice }}</p><form @submit.prevent="saveBinding"><label>供应商<select v-model="bindingForm.provider_id" :disabled="Boolean(editingBinding)" required @change="bindingProbeNotice = ''"><option value="">请选择</option><option v-for="provider in providers" :key="provider.id" :value="provider.id">{{ provider.name }}</option></select></label><label>上游模型名<input v-model="bindingForm.upstream_model_name" required @input="bindingProbeNotice = ''"></label><label>端点类型<select v-model="bindingForm.adapter" @change="bindingProbeNotice = ''"><option v-for="item in adapterOptions" :key="item.value" :value="item.value">{{ item.label }}</option></select></label><p v-if="!bindingProbeEndpointCurrent" class="muted">当前端点类型不支持自动探活，可直接保存。</p><div class="grid two"><label>优先级<input v-model.number="bindingForm.priority" type="number" min="0"></label><label>状态<select v-model="bindingForm.status"><option value="active">已启用</option><option value="inactive">已停用</option></select></label></div><div class="actions"><button type="button" class="button secondary" :disabled="bindingProbePending || !bindingForm.provider_id || !bindingForm.upstream_model_name.trim() || !bindingProbeEndpointCurrent" @click="testBindingConnectivity">{{ bindingProbePending ? '测试中…' : '测试连通性' }}</button><button class="button primary">保存</button></div></form></AppDialog>
   </section>
 </template>
