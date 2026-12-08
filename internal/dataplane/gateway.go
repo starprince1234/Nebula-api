@@ -350,7 +350,7 @@ func (g *Gateway) proxyHTTP(w http.ResponseWriter, original *http.Request, repla
 			_ = response.Body.Close()
 			continue
 		}
-		if r, ok := reservation.(usage.Reservation); ok && isSSEResponse(response) {
+		if r, ok := reservation.(usage.Reservation); ok && response.StatusCode >= 200 && response.StatusCode < 300 && isSSEResponse(response) {
 			g.proxySSE(w, original, response, r, candidate.Provider)
 			return
 		}
@@ -403,8 +403,7 @@ func (g *Gateway) proxySSE(w http.ResponseWriter, original *http.Request, respon
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {
 			buffered.Write(line)
-			trimmed := bytes.TrimSpace(line)
-			if bytes.HasPrefix(trimmed, []byte("data:")) && !bytes.Contains(bytes.ToLower(trimmed), []byte("error")) {
+			if isSuccessfulSSEDataLine(bytes.TrimSpace(line)) {
 				confirmed = true
 			}
 		}
@@ -413,6 +412,7 @@ func (g *Gateway) proxySSE(w http.ResponseWriter, original *http.Request, respon
 				_ = g.usage.Finalize(original.Context(), reservation, false, "upstream_failed", "stream", "stream ended before a successful event", nil, provider.Name)
 			}
 			copyHeaders(w.Header(), response.Header)
+			removeHopByHop(w.Header())
 			w.WriteHeader(response.StatusCode)
 			_, _ = w.Write(buffered.Bytes())
 			return
@@ -423,12 +423,45 @@ func (g *Gateway) proxySSE(w http.ResponseWriter, original *http.Request, respon
 		return
 	}
 	copyHeaders(w.Header(), response.Header)
+	removeHopByHop(w.Header())
 	w.WriteHeader(response.StatusCode)
 	_, _ = w.Write(buffered.Bytes())
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
 	}
 	_, _ = io.Copy(w, reader)
+}
+
+func isSuccessfulSSEDataLine(trimmed []byte) bool {
+	if !bytes.HasPrefix(trimmed, []byte("data:")) {
+		return false
+	}
+	payload := bytes.TrimSpace(trimmed[len("data:"):])
+	if len(payload) == 0 || bytes.Equal(payload, []byte("[DONE]")) {
+		return false
+	}
+	if payload[0] == '{' {
+		var event map[string]json.RawMessage
+		if json.Unmarshal(payload, &event) == nil {
+			var eventType string
+			if rawType, ok := event["type"]; ok && json.Unmarshal(rawType, &eventType) == nil {
+				if eventType == "error" || eventType == "response.failed" {
+					return false
+				}
+			}
+			if rawErr, ok := event["error"]; ok {
+				errTrimmed := bytes.TrimSpace(rawErr)
+				if len(errTrimmed) > 0 &&
+					!bytes.Equal(errTrimmed, []byte("null")) &&
+					!bytes.Equal(errTrimmed, []byte(`""`)) &&
+					!bytes.Equal(errTrimmed, []byte("false")) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return !bytes.HasPrefix(bytes.ToLower(payload), []byte("error:"))
 }
 
 func (g *Gateway) upstreamRequest(original *http.Request, replay *replayBody, candidate route) (*http.Request, func(), error) {
@@ -456,6 +489,7 @@ func (g *Gateway) upstreamRequest(original *http.Request, replay *replayBody, ca
 	}
 	request.Header = original.Header.Clone()
 	removeHopByHop(request.Header)
+	request.Header.Del("Accept-Encoding")
 	request.Header.Del("Content-Length")
 	request.Header.Del("Authorization")
 	request.Header.Del("x-api-key")

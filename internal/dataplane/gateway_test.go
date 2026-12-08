@@ -2,6 +2,7 @@ package dataplane
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"mime"
@@ -21,6 +22,8 @@ import (
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/apikey"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/modelbinding"
 	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/project"
+	"github.com/starprince1234/Nebula-api/internal/infrastructure/db/ent/provider"
+	"github.com/starprince1234/Nebula-api/internal/usage"
 )
 
 func TestSupportedRoutesExcludeLegacyAliases(t *testing.T) {
@@ -488,6 +491,149 @@ func TestLookupActiveAPIKeyChecksMemberships(t *testing.T) {
 	}
 	if got.ID != keyID {
 		t.Fatalf("got key ID %s, want %s", got.ID, keyID)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpstreamRequestStripsAcceptEncoding(t *testing.T) {
+	t.Parallel()
+	replay, err := captureBody(io.NopCloser(strings.NewReader(`{"model":"public","messages":[{"role":"user","content":"hi"}],"stream":true}`)), 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replay.Close()
+
+	original := httptest.NewRequest(http.MethodPost, "https://nebula.example/v1/chat/completions", nil)
+	original.Header.Set("Content-Type", "application/json")
+	original.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd")
+
+	candidate := route{
+		Binding:    &ent.ModelBinding{Adapter: modelbinding.AdapterOpenaiCompatible, UpstreamModelName: "upstream"},
+		Provider:   &ent.Provider{BaseURL: "https://upstream.example"},
+		Credential: "sk-upstream",
+	}
+	upstreamReq, cleanup, err := (&Gateway{}).upstreamRequest(original, replay, candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+
+	if got := upstreamReq.Header.Get("Accept-Encoding"); got != "" {
+		t.Fatalf("expected Accept-Encoding to be stripped, got %q", got)
+	}
+}
+
+func TestIsSuccessfulSSEDataLine(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		line string
+		want bool
+	}{
+		{name: "chat chunk mentioning error text", line: `data: {"id":"c1","choices":[{"delta":{"content":"error handling works"}}]}`, want: true},
+		{name: "responses event with null error", line: `data: {"type":"response.created","error":null,"response":{"id":"r1"}}`, want: true},
+		{name: "error payload object", line: `data: {"error":{"message":"rate limit exceeded","type":"server_error"}}`, want: false},
+		{name: "type error event", line: `data: {"type":"error","error":{"message":"bad request"}}`, want: false},
+		{name: "response failed event", line: `data: {"type":"response.failed","response":{"id":"r1"}}`, want: false},
+		{name: "done sentinel", line: `data: [DONE]`, want: false},
+		{name: "empty data", line: `data:   `, want: false},
+		{name: "non-data sse line", line: `event: response.created`, want: false},
+	}
+	for _, tc := range cases {
+		if got := isSuccessfulSSEDataLine([]byte(tc.line)); got != tc.want {
+			t.Fatalf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestProxySSEHandlesGzipUpstreamStream(t *testing.T) {
+	t.Parallel()
+	var seenAcceptEncoding string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAcceptEncoding = r.Header.Get("Accept-Encoding")
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Content-Encoding", "gzip")
+		gz := gzip.NewWriter(w)
+		_, _ = io.WriteString(gz, "data: {\"id\":\"1\",\"choices\":[{\"delta\":{\"content\":\"error handling ok\"}}]}\n\ndata: [DONE]\n\n")
+		_ = gz.Close()
+	}))
+	defer upstream.Close()
+
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	providerID, bindingID := uuid.New(), uuid.New()
+	callID, projectID, keyID, modelID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	month := usage.Month(time.Now())
+	reservation := usage.Reservation{
+		CallID:           callID,
+		APIKeyID:         keyID,
+		ProjectID:        projectID,
+		OrganizationID:   uuid.New(),
+		UserID:           uuid.New(),
+		ModelID:          modelID,
+		RequestID:        "req-sse-gzip",
+		APIKeyName:       "def",
+		ProjectName:      "proj",
+		OrganizationName: "org",
+		UserName:         "ac6097",
+		ModelName:        "deepseek-V4-pro",
+		MultiplierMilli:  10_000,
+		Month:            month,
+	}
+
+	mock.ExpectExec(`INSERT INTO gateway_call_attempts`).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE gateway_calls SET sent_at=`).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE gateway_call_attempts SET status=`).
+		WithArgs("succeeded", 200, "", "", sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE gateway_calls SET billing_state=`).
+		WithArgs("charged", "succeeded", "", "", providerID, "deepseek", callID).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE project_month_credit_buckets SET pending_milli=pending_milli-\$1,charged_milli=charged_milli\+\$1`).
+		WithArgs(int64(10_000), projectID, month).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE api_key_month_credit_buckets SET pending_milli=pending_milli-\$1,charged_milli=charged_milli\+\$1`).
+		WithArgs(int64(10_000), keyID, month).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`INSERT INTO monthly_usage_cube`).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE monitored_inputs SET visible=true`).
+		WithArgs(callID).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	replay, err := captureBody(io.NopCloser(strings.NewReader(`{"model":"deepseek-V4-pro","messages":[{"role":"user","content":"hi"}],"stream":true}`)), 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replay.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "https://nebula.example/v1/chat/completions", nil)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	recorder := httptest.NewRecorder()
+
+	gw := &Gateway{usage: usage.NewStore(database), client: upstream.Client()}
+	gw.proxyHTTP(recorder, req, replay, []route{{
+		Binding:    &ent.ModelBinding{ID: bindingID, ModelID: modelID, Adapter: modelbinding.AdapterOpenaiCompatible, UpstreamModelName: "deepseek-v4-pro"},
+		Provider:   &ent.Provider{ID: providerID, Name: "deepseek", BaseURL: upstream.URL, Status: provider.StatusActive},
+		Credential: "sk-upstream",
+	}}, reservation)
+
+	if strings.Contains(seenAcceptEncoding, "br") || strings.Contains(seenAcceptEncoding, "deflate") {
+		t.Fatalf("expected client Accept-Encoding not forwarded, got %q", seenAcceptEncoding)
+	}
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"error handling ok"`) {
+		t.Fatalf("unexpected streamed response: %d %q", recorder.Code, recorder.Body.String())
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
