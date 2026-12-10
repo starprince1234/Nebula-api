@@ -220,6 +220,7 @@ onMounted(load)
         <div class="actions">
           <LoadingButton
             class="button primary"
+            type="submit"
             :pending="actions.pending('invite-teacher')"
             pending-label="发送中…"
           >发送邀请</LoadingButton>

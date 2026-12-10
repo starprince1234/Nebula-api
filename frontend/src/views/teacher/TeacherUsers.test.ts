@@ -66,8 +66,18 @@ describe('TeacherUsers', () => {
 
     await wrapper.findAll('button').find(button => button.text() === '邀请老师')!.trigger('click')
     const inviteDialog = wrapper.get('[data-title="邀请老师"]')
-    await inviteDialog.get('input[type="email"]').setValue(' j2320809136@gmail.com ')
+    const submitButton = inviteDialog.findAll('button').find(button => button.text() === '发送邀请')!
+    expect(submitButton.attributes('type')).toBe('submit')
+
+    await inviteDialog.get('input[type="email"]').setValue(' 2024141460017@scu.edu.cn ')
     await inviteDialog.get('form').trigger('submit')
+    await flushPromises()
+    expect(teacherAPI.invite).toHaveBeenCalledWith('2024141460017@scu.edu.cn')
+
+    await wrapper.findAll('button').find(button => button.text() === '邀请老师')!.trigger('click')
+    const gmailDialog = wrapper.get('[data-title="邀请老师"]')
+    await gmailDialog.get('input[type="email"]').setValue(' j2320809136@gmail.com ')
+    await gmailDialog.get('form').trigger('submit')
     await flushPromises()
 
     expect(teacherAPI.invite).toHaveBeenCalledWith('j2320809136@gmail.com')

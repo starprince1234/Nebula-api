@@ -139,7 +139,7 @@ onMounted(load)
       <p v-if="inviteError" class="error banner">{{inviteError}}</p>
       <form @submit.prevent="invite">
         <label>老师邮箱<input v-model="inviteEmail" type="email" placeholder="teacher@example.com" required/></label>
-        <div class="actions"><LoadingButton class="button primary" :pending="actions.pending('invite-teacher')" pending-label="发送中…">发送邀请</LoadingButton></div>
+        <div class="actions"><LoadingButton class="button primary" type="submit" :pending="actions.pending('invite-teacher')" pending-label="发送中…">发送邀请</LoadingButton></div>
       </form>
     </AppDialog>
   </section>
