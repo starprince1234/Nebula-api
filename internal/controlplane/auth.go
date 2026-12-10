@@ -299,12 +299,32 @@ func (s *Service) InviteTeacher(ctx context.Context, inviter Identity, email str
 		return domain.WrapError(domain.CodeDependencyUnavailable, "store teacher invitation", err)
 	}
 	link := teacherActivationLink(s.config.PublicAppURL, token)
-	body := "You were invited as a Nebula teacher. Activate the account at: " + link
+	body := fmt.Sprintf(
+		"You were invited to join Nebula API as a teacher.\n\nActivate your account using the link below (valid for %s):\n%s\n\nIf you did not expect this invitation, you can safely ignore this email.",
+		formatInvitationTTL(s.config.InvitationTTL),
+		link,
+	)
 	if err := s.mailer.Send(ctx, normalized, "Nebula teacher invitation", body); err != nil {
+		_ = s.cache.DeleteInvitation(ctx, hash)
 		return domain.WrapError(domain.CodeDependencyUnavailable, "send teacher invitation", err)
 	}
 	_ = existing
 	return nil
+}
+
+func formatInvitationTTL(ttl time.Duration) string {
+	if ttl >= time.Hour && ttl%time.Hour == 0 {
+		hours := int(ttl / time.Hour)
+		if hours == 1 {
+			return "1 hour"
+		}
+		return fmt.Sprintf("%d hours", hours)
+	}
+	minutes := int(ttl.Minutes())
+	if minutes <= 1 {
+		return "1 minute"
+	}
+	return fmt.Sprintf("%d minutes", minutes)
 }
 
 func teacherActivationLink(publicAppURL, token string) string {

@@ -6,15 +6,18 @@ import { APIError, apiErrorMessage } from '../../api/client'
 import StatusBadge from '../../components/StatusBadge.vue'
 import AppDialog from '../../components/AppDialog.vue'
 import LoadingRegion from '../../components/LoadingRegion.vue'
+import LoadingButton from '../../components/LoadingButton.vue'
 import { useLoadState } from '../../composables/useLoadState'
+import { usePendingActions } from '../../composables/usePendingActions'
 import { useToast } from '../../composables/useToast'
 import { roleLabel } from '../../utils/format'
 
 const rows = ref<Organization[]>([]), drawer = ref(false), editing = ref<Organization | null>(null)
 const assignOrg = ref<Organization | null>(null), candidates = ref<MentorCandidate[]>([]), query = ref(''), cursor = ref<string | null>(null)
 const membersOrg = ref<Organization | null>(null), members = ref<OrgMember[]>([]), memberStatusFilter = ref(''), memberError = ref('')
-const inviteOpen = ref(false), inviteEmail = ref(''), error = ref('')
+const inviteOpen = ref(false), inviteEmail = ref(''), inviteError = ref(''), error = ref('')
 const toast = useToast(), loadState = useLoadState(), candidateLoadState = useLoadState(), memberLoadState = useLoadState()
+const actions = usePendingActions()
 const form = reactive({ name: '', description: '', status: 'active' as 'active' | 'inactive' })
 
 async function load() {
@@ -86,7 +89,22 @@ async function toggleMemberStatus(member: OrgMember) {
   }
 }
 async function invite() {
-  try { await teacherAPI.invite(inviteEmail.value); toast.success('老师邀请已发送'); inviteOpen.value = false; inviteEmail.value = '' } catch (e) { error.value = msg(e) }
+  const email = inviteEmail.value.trim()
+  if (!email) {
+    inviteError.value = '请填写老师邮箱'
+    return
+  }
+  await actions.run('invite-teacher', async () => {
+    try {
+      await teacherAPI.invite(email)
+      toast.success('老师邀请已发送')
+      inviteOpen.value = false
+      inviteEmail.value = ''
+      inviteError.value = ''
+    } catch (e) {
+      inviteError.value = apiErrorMessage(e, '发送邀请失败')
+    }
+  })
 }
 function msg(e: unknown) { return e instanceof APIError ? e.message : '请求失败' }
 onMounted(load)
@@ -95,7 +113,7 @@ onMounted(load)
   <section class="page">
     <div class="page-heading">
       <div><p class="eyebrow">TEACHER</p><h1>组织管理</h1><p class="muted">维护组织、管理成员、分配导师并邀请老师。</p></div>
-      <div class="actions"><button class="button secondary" @click="inviteOpen=true">邀请老师</button><button class="button primary" @click="open()">添加组织</button></div>
+      <div class="actions"><button class="button secondary" @click="inviteError='';inviteOpen=true">邀请老师</button><button class="button primary" @click="open()">添加组织</button></div>
     </div>
     <p v-if="error" class="error banner">{{error}}</p>
     <LoadingRegion :initial-loading="loadState.initialLoading.value" :refreshing="loadState.refreshing.value" variant="list" label="正在加载组织">
@@ -117,6 +135,12 @@ onMounted(load)
         </article>
       </LoadingRegion>
     </AppDialog>
-    <AppDialog :open="inviteOpen" title="邀请老师" @update:open="inviteOpen=$event"><label>老师邮箱<input v-model="inviteEmail" type="email" required/></label><div class="actions"><button class="button primary" @click="invite">发送邀请</button></div></AppDialog>
+    <AppDialog :open="inviteOpen" title="邀请老师" @update:open="inviteOpen=$event">
+      <p v-if="inviteError" class="error banner">{{inviteError}}</p>
+      <form @submit.prevent="invite">
+        <label>老师邮箱<input v-model="inviteEmail" type="email" placeholder="teacher@example.com" required/></label>
+        <div class="actions"><LoadingButton class="button primary" :pending="actions.pending('invite-teacher')" pending-label="发送中…">发送邀请</LoadingButton></div>
+      </form>
+    </AppDialog>
   </section>
 </template>

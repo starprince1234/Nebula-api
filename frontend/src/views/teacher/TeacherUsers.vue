@@ -70,6 +70,18 @@ async function applyStatus() {
   })
 }
 
+async function resendInvite(user: User) {
+  await actions.run(`resend-invite:${user.id}`, async () => {
+    try {
+      await teacherAPI.invite(user.email)
+      error.value = ''
+      toast.success('老师邀请已重新发送')
+    } catch (caught) {
+      error.value = apiErrorMessage(caught, '重发邀请失败')
+    }
+  })
+}
+
 async function sendInvite() {
   if (!inviteEmail.value.trim()) {
     inviteError.value = '请填写老师邮箱'
@@ -162,7 +174,13 @@ onMounted(load)
                 class="button secondary"
                 @click="openConfirm(user, 'active')"
               >启用</button>
-              <span v-else class="muted">等待激活</span>
+              <LoadingButton
+                v-else
+                class="button secondary"
+                :pending="actions.pending(`resend-invite:${user.id}`)"
+                pending-label="发送中…"
+                @click="resendInvite(user)"
+              >重发邀请</LoadingButton>
             </div>
           </article>
         </div>

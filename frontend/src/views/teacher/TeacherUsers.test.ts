@@ -45,4 +45,31 @@ describe('TeacherUsers', () => {
 
     expect(teacherAPI.updateUserStatus).toHaveBeenCalledWith('student-1', 'disabled')
   })
+
+  it('invites gmail teachers and resends pending invitations', async () => {
+    const { teacherAPI } = await import('../../api/teacher')
+    vi.mocked(teacherAPI.invite).mockClear()
+    const wrapper = mount(TeacherUsers, {
+      global: {
+        stubs: {
+          LoadingRegion: { template: '<div><slot/></div>' },
+          AppDialog: { props: ['open', 'title'], template: '<div v-if="open" :data-title="title"><slot/></div>' },
+          StatusBadge: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '重发邀请')!.trigger('click')
+    await flushPromises()
+    expect(teacherAPI.invite).toHaveBeenCalledWith('invite@example.com')
+
+    await wrapper.findAll('button').find(button => button.text() === '邀请老师')!.trigger('click')
+    const inviteDialog = wrapper.get('[data-title="邀请老师"]')
+    await inviteDialog.get('input[type="email"]').setValue(' j2320809136@gmail.com ')
+    await inviteDialog.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(teacherAPI.invite).toHaveBeenCalledWith('j2320809136@gmail.com')
+  })
 })

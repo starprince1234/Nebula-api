@@ -1,10 +1,15 @@
 package mail
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"mime"
+	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
 	"net/smtp"
@@ -45,18 +50,15 @@ func NewSMTP(host string, port int, user, password, from, fromName, tlsMode stri
 }
 
 func (s *SMTP) Send(ctx context.Context, to, subject, text string) error {
-	if _, err := netmail.ParseAddress(to); err != nil {
-		return fmt.Errorf("invalid recipient: %w", err)
-	}
-	if hasHeaderInjection(subject) || hasHeaderInjection(to) {
-		return fmt.Errorf("invalid mail header")
+	recipient, message, err := s.buildMessage(to, subject, text, time.Now().UTC())
+	if err != nil {
+		return err
 	}
 	address := net.JoinHostPort(s.host, fmt.Sprint(s.port))
 	dialer := &net.Dialer{Timeout: s.timeout}
 	var (
 		client *smtp.Client
 		conn   net.Conn
-		err    error
 	)
 	if s.tlsMode == "tls" {
 		conn, err = tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
@@ -97,20 +99,13 @@ func (s *SMTP) Send(ctx context.Context, to, subject, text string) error {
 	if err := client.Mail(s.from); err != nil {
 		return fmt.Errorf("set SMTP sender: %w", err)
 	}
-	if err := client.Rcpt(to); err != nil {
+	if err := client.Rcpt(recipient); err != nil {
 		return fmt.Errorf("set SMTP recipient: %w", err)
 	}
 	writer, err := client.Data()
 	if err != nil {
 		return fmt.Errorf("open SMTP body: %w", err)
 	}
-	fromHeader := (&netmail.Address{Name: s.fromName, Address: s.from}).String()
-	message := "From: " + fromHeader + "\r\n" +
-		"To: " + to + "\r\n" +
-		"Subject: " + subject + "\r\n" +
-		"MIME-Version: 1.0\r\n" +
-		"Content-Type: text/plain; charset=UTF-8\r\n" +
-		"Content-Transfer-Encoding: 8bit\r\n\r\n" + text
 	if _, err := io.WriteString(writer, message); err != nil {
 		_ = writer.Close()
 		return fmt.Errorf("write SMTP body: %w", err)
@@ -122,6 +117,59 @@ func (s *SMTP) Send(ctx context.Context, to, subject, text string) error {
 		return fmt.Errorf("quit SMTP: %w", err)
 	}
 	return nil
+}
+
+func (s *SMTP) buildMessage(to, subject, text string, now time.Time) (string, string, error) {
+	if hasHeaderInjection(subject) || hasHeaderInjection(to) {
+		return "", "", fmt.Errorf("invalid mail header")
+	}
+	toAddr, err := netmail.ParseAddress(strings.TrimSpace(to))
+	if err != nil || toAddr.Address == "" {
+		return "", "", fmt.Errorf("invalid recipient: %w", err)
+	}
+	messageID, err := newMessageID(s.from, now)
+	if err != nil {
+		return "", "", fmt.Errorf("generate message id: %w", err)
+	}
+	fromHeader := (&netmail.Address{Name: s.fromName, Address: s.from}).String()
+	toHeader := (&netmail.Address{Address: toAddr.Address}).String()
+	replyToHeader := (&netmail.Address{Address: s.from}).String()
+
+	normalizedBody := strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	var bodyBuf bytes.Buffer
+	qpWriter := quotedprintable.NewWriter(&bodyBuf)
+	if _, err := io.WriteString(qpWriter, normalizedBody); err != nil {
+		return "", "", fmt.Errorf("encode SMTP body: %w", err)
+	}
+	if err := qpWriter.Close(); err != nil {
+		return "", "", fmt.Errorf("close SMTP body encoder: %w", err)
+	}
+
+	headers := strings.Join([]string{
+		"From: " + fromHeader,
+		"To: " + toHeader,
+		"Reply-To: " + replyToHeader,
+		"Date: " + now.UTC().Format(time.RFC1123Z),
+		"Message-ID: " + messageID,
+		"Subject: " + mime.QEncoding.Encode("utf-8", subject),
+		"Auto-Submitted: auto-generated",
+		"MIME-Version: 1.0",
+		"Content-Type: text/plain; charset=UTF-8",
+		"Content-Transfer-Encoding: quoted-printable",
+	}, "\r\n")
+	return toAddr.Address, headers + "\r\n\r\n" + bodyBuf.String(), nil
+}
+
+func newMessageID(from string, now time.Time) (string, error) {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	domainPart := "localhost"
+	if _, after, ok := strings.Cut(from, "@"); ok && strings.TrimSpace(after) != "" {
+		domainPart = strings.TrimSpace(after)
+	}
+	return fmt.Sprintf("<%d.%s@%s>", now.UTC().UnixNano(), hex.EncodeToString(raw[:]), domainPart), nil
 }
 
 func hasHeaderInjection(value string) bool {
