@@ -113,9 +113,8 @@ func (s *SMTP) Send(ctx context.Context, to, subject, text string) error {
 	if err := writer.Close(); err != nil {
 		return fmt.Errorf("close SMTP body: %w", err)
 	}
-	if err := client.Quit(); err != nil {
-		return fmt.Errorf("quit SMTP: %w", err)
-	}
+	// Providers such as QQ Mail may drop or send non-standard bytes on QUIT after 250 OK for DATA.
+	_ = client.Quit()
 	return nil
 }
 
